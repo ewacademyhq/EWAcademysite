@@ -52,17 +52,26 @@ export function Sidebar({
       <nav className="flex flex-1 flex-col gap-1 px-3">
         {items.map((item) => {
           const active = item.isActive(pathname);
+          const className = `border-l-[3px] px-3.5 py-2.5 text-[13.5px] transition-colors ${
+            active
+              ? "border-l-[var(--accent)] bg-[var(--surface2)] text-[var(--text)]"
+              : "border-l-transparent text-[var(--dim)] hover:text-[var(--text)]"
+          }`;
+          // Los ítems con ancla (#...) apuntan a una sección dentro de otra
+          // página, no a una ruta nueva — next/link solo hace scroll al
+          // hash cuando la navegación cambia de página real; si ya estás en
+          // esa misma página (ej: "Pagos" desde /panel), con next/link no
+          // pasa nada. Un <a> normal sí dispara el scroll nativo del
+          // navegador en los dos casos.
+          if (item.href.includes("#")) {
+            return (
+              <a key={item.label} href={item.href} onClick={onNavigate} className={className}>
+                {item.label}
+              </a>
+            );
+          }
           return (
-            <Link
-              key={item.label}
-              href={item.href}
-              onClick={onNavigate}
-              className={`border-l-[3px] px-3.5 py-2.5 text-[13.5px] transition-colors ${
-                active
-                  ? "border-l-[var(--accent)] bg-[var(--surface2)] text-[var(--text)]"
-                  : "border-l-transparent text-[var(--dim)] hover:text-[var(--text)]"
-              }`}
-            >
+            <Link key={item.label} href={item.href} onClick={onNavigate} className={className}>
               {item.label}
             </Link>
           );
