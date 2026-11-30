@@ -1,4 +1,5 @@
 import type { Course, EstadoMatricula } from "./types";
+import { dmyToISO, todayISO } from "./date";
 
 export const PRECIO_MIN = 40000;
 
@@ -66,4 +67,18 @@ export function isCourseStale(course: Pick<Course, "modalidad" | "contenidoActua
   const cutoff = new Date();
   cutoff.setMonth(cutoff.getMonth() - CONTENIDO_STALE_MONTHS);
   return new Date(course.contenidoActualizadoAt) <= cutoff;
+}
+
+/**
+ * Una cohorte con fecha de inicio ya pasada deja de aceptar matrículas
+ * nuevas (quien ya estaba matriculado no se ve afectado — esto solo bloquea
+ * el checkout). "A definir" (sin fecha cargada todavía) no cuenta como
+ * empezada. El día de arranque todavía se puede matricular — recién al día
+ * siguiente se considera "ya empezó".
+ */
+export function cohorteYaEmpezo(course: Pick<Course, "modalidad" | "fecha">): boolean {
+  if (course.modalidad !== "cohorte") return false;
+  const iso = dmyToISO(course.fecha);
+  if (!iso) return false;
+  return iso < todayISO();
 }

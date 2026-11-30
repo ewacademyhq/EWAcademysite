@@ -57,39 +57,50 @@ export interface CourseDraft {
   estado: EstadoCurso;
   diasSemana: number[];
   horaInicio: string;
+  grupoCodigo: string | null;
 }
 
-function draftFor(course: Course | null, courses: Course[], verticales: VerticalOption[]): CourseDraft {
+function draftFor(
+  course: Course | null,
+  duplicarDesde: Course | null,
+  courses: Course[],
+  verticales: VerticalOption[]
+): CourseDraft {
   if (!course) {
-    const primera = verticales[0];
+    const base = duplicarDesde;
+    const primera = base
+      ? verticales.find((v) => v.nombre === base.vertical) ?? verticales[0]
+      : verticales[0];
     return {
       origCode: null,
-      titulo: "Curso sin título",
+      titulo: base?.titulo ?? "Curso sin título",
       code: primera ? nextCode(primera.prefijo, courses) : "",
-      vertical: primera?.nombre ?? "",
-      modalidad: "cohorte",
-      docenteId: "",
-      precio: "80000",
-      comision: "6.2",
-      pagoTipo: "pct",
-      pagoValor: "35",
-      clasesTotales: "",
+      vertical: base?.vertical ?? primera?.nombre ?? "",
+      modalidad: base?.modalidad ?? "cohorte",
+      docenteId: base?.docenteId ?? "",
+      precio: base ? String(base.precio) : "80000",
+      comision: base ? String(base.comision) : "6.2",
+      pagoTipo: base?.pagoTipo ?? "pct",
+      pagoValor: base ? String(base.pagoValor) : "35",
+      clasesTotales: base?.clasesTotales != null ? String(base.clasesTotales) : "",
+      // El cupo y la fecha son justamente lo nuevo de esta fecha — no se copian del original.
       cupoMaximo: "",
       cupoMinimo: "",
       contenidoActualizadoAt: "",
-      bolsillo: "28000",
+      bolsillo: base ? String(Math.round(docentePagoOf(base))) : "28000",
       margen: "40",
-      desc: "",
+      desc: base?.desc ?? "",
       fecha: "A definir",
       fechaFin: "",
-      duracion: "4 meses",
+      duracion: base?.duracion ?? "4 meses",
       vendidos: 0,
       vistas: 0,
-      imagenUrl: "",
+      imagenUrl: base?.imagenUrl ?? "",
       driveFolderUrl: "",
       estado: "publicado",
       diasSemana: [],
       horaInicio: "",
+      grupoCodigo: base ? base.grupoCodigo ?? base.code : null,
     };
   }
   return {
@@ -120,12 +131,14 @@ function draftFor(course: Course | null, courses: Course[], verticales: Vertical
     estado: course.estado,
     diasSemana: course.diasSemana ?? [],
     horaInicio: course.horaInicio ?? "",
+    grupoCodigo: course.grupoCodigo ?? null,
   };
 }
 
 export function CourseEditorDrawer({
   mode,
   initialCourse,
+  duplicarDesde,
   courses,
   docentes,
   verticales,
@@ -149,6 +162,8 @@ export function CourseEditorDrawer({
 }: {
   mode: "new" | "edit" | null;
   initialCourse: Course | null;
+  /** Curso del que se copió el contenido al apretar "Nueva fecha" — null en un curso nuevo normal o al editar uno existente. */
+  duplicarDesde?: Course | null;
   courses: Course[];
   docentes: PersonOption[];
   verticales: VerticalOption[];
@@ -173,7 +188,9 @@ export function CourseEditorDrawer({
   // El padre remonta este componente con una `key` distinta cada vez que se
   // abre para un curso distinto (o para "nuevo"), así que el estado inicial
   // alcanza para resetear el formulario sin necesitar un efecto.
-  const [draft, setDraft] = useState<CourseDraft>(() => draftFor(initialCourse, courses, verticales));
+  const [draft, setDraft] = useState<CourseDraft>(() =>
+    draftFor(initialCourse, duplicarDesde ?? null, courses, verticales)
+  );
   const [montoModo, setMontoModo] = useState<"precio" | "bolsillo">("precio");
   const [addPick, setAddPick] = useState("");
   const [addMotivo, setAddMotivo] = useState("");
@@ -343,6 +360,7 @@ export function CourseEditorDrawer({
       estado: draft.estado,
       diasSemana: draft.modalidad === "cohorte" && draft.diasSemana.length > 0 ? draft.diasSemana : null,
       horaInicio: draft.modalidad === "cohorte" && draft.horaInicio ? draft.horaInicio : null,
+      grupoCodigo: draft.modalidad === "cohorte" ? draft.grupoCodigo : null,
     };
     onSave(course, draft.origCode);
   }
@@ -375,7 +393,7 @@ export function CourseEditorDrawer({
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[var(--line)] bg-[var(--bg)] px-6 py-5">
           <div>
             <div className="text-[11.5px] font-medium uppercase tracking-[.14em] text-[var(--accent)]">
-              {mode === "new" ? "Nuevo curso" : "Editar curso"}
+              {duplicarDesde ? `Nueva fecha de ${duplicarDesde.code}` : mode === "new" ? "Nuevo curso" : "Editar curso"}
             </div>
             <div className="mt-1 text-[15px]">{draft.titulo}</div>
           </div>

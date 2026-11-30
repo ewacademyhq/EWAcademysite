@@ -24,12 +24,14 @@ export function CursosTab({
   onEdit,
   onDelete,
   onUnificar,
+  onDuplicate,
 }: {
   courses: Course[];
   enroll: Enrollment[];
   onEdit: (course: Course) => void;
   onDelete: (course: Course) => void;
   onUnificar: (origenCode: string, destinoCode: string) => Promise<boolean>;
+  onDuplicate: (course: Course) => void;
 }) {
   const [unificando, setUnificando] = useState<string | null>(null);
   const [destinoPick, setDestinoPick] = useState("");
@@ -113,6 +115,15 @@ export function CursosTab({
                         className="h-8 border border-[var(--line2)] px-3 text-[11.5px] font-medium uppercase tracking-[.06em] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                       >
                         Unificar
+                      </button>
+                    )}
+                    {c.modalidad === "cohorte" && (
+                      <button
+                        onClick={() => onDuplicate(c)}
+                        title="Crea un curso nuevo con el mismo contenido (título, descripción, módulos, precio, docente) para ofrecer otra fecha de inicio"
+                        className="h-8 border border-[var(--line2)] px-3 text-[11.5px] font-medium uppercase tracking-[.06em] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                      >
+                        Nueva fecha
                       </button>
                     )}
                     <button

@@ -54,6 +54,8 @@ export interface Course {
   diasSemana?: number[] | null;
   /** Hora de inicio ("HH:MM"), vale para todos los días de `diasSemana` — solo cohorte. */
   horaInicio?: string | null;
+  /** Código del curso "original" del que esta fila es una fecha más — null si no tiene otras fechas hermanas. Solo cohorte. */
+  grupoCodigo?: string | null;
 }
 
 export interface CourseSession {

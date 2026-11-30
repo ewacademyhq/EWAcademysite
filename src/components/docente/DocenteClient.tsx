@@ -176,6 +176,7 @@ export function DocenteClient({
         </div>
         <PropuestasDocente
           propuestas={misPropuestas}
+          cursosDictando={cursosDictando}
           verticales={verticales}
           onNuevaPropuesta={agregarPropuesta}
           onActualizarPropuesta={actualizarPropuesta}
@@ -788,6 +789,7 @@ export function DocenteClient({
 
       <PropuestasDocente
         propuestas={misPropuestas}
+        cursosDictando={cursosDictando}
         verticales={verticales}
         onNuevaPropuesta={agregarPropuesta}
         onActualizarPropuesta={actualizarPropuesta}

@@ -1,5 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
-import { isCourseStale } from "@/lib/business";
+import { isCourseStale, cohorteYaEmpezo } from "@/lib/business";
+import { cupoDisponible } from "@/lib/data/cupo";
+import { dmyToISO } from "@/lib/date";
 import type { Course, CourseSession, EstadoCurso, PagoTipo, Modalidad, Vertical } from "@/lib/types";
 
 interface CourseRow {
@@ -23,6 +25,7 @@ interface CourseRow {
   estado: EstadoCurso;
   dias_semana: number[] | null;
   hora_inicio: string | null;
+  grupo_codigo: string | null;
   docente: { nombre: string; bio: string | null } | { nombre: string; bio: string | null }[] | null;
 }
 
@@ -68,11 +71,12 @@ function mapRow(row: CourseRow): Course {
     docenteBio: docenteBio(row),
     diasSemana: row.dias_semana,
     horaInicio: row.hora_inicio ? row.hora_inicio.slice(0, 5) : null,
+    grupoCodigo: row.grupo_codigo,
   };
 }
 
 const COURSE_COLUMNS =
-  "code, vertical, modalidad, titulo, descripcion, precio, fecha_inicio, duracion, pago_tipo, pago_valor, comision, contenido_actualizado_at, vendidos, vistas, drive_folder_url, imagen_url, cupo_maximo, estado, dias_semana, hora_inicio, docente:users!docente_id(nombre, bio)";
+  "code, vertical, modalidad, titulo, descripcion, precio, fecha_inicio, duracion, pago_tipo, pago_valor, comision, contenido_actualizado_at, vendidos, vistas, drive_folder_url, imagen_url, cupo_maximo, estado, dias_semana, hora_inicio, grupo_codigo, docente:users!docente_id(nombre, bio)";
 
 /** Catálogo público — excluye lo que no esté publicado, y los autogestionados que quedaron sin actualizar hace más de 6 meses (siguen accesibles para quien ya se matriculó, ver getCourseByCode). */
 export async function getCourses(): Promise<Course[]> {
@@ -84,6 +88,63 @@ export async function getCourses(): Promise<Course[]> {
 
   if (error) throw error;
   return (data as CourseRow[]).map(mapRow).filter((c) => c.estado === "publicado" && !isCourseStale(c));
+}
+
+export interface CatalogoFecha {
+  code: string;
+  /** DD/MM/AAAA. */
+  fecha: string;
+  cupoLleno: boolean;
+}
+
+export interface CatalogoCourse extends Course {
+  /**
+   * Fechas de cohorte todavía vigentes (no empezadas) de este grupo,
+   * ordenadas de la más próxima a la más lejana — vacío en autogestionado
+   * (no hay "fecha" en ese sentido, siempre es ingreso inmediato). El resto
+   * de los campos (título, precio, etc.) son los de la fecha más próxima,
+   * asumiendo que el contenido es el mismo entre fechas de un mismo grupo.
+   */
+  fechas: CatalogoFecha[];
+}
+
+/**
+ * Catálogo público agrupado por `grupo_codigo` — varias fechas del mismo
+ * curso (EWA-070) se muestran como una sola tarjeta con todas las fechas
+ * disponibles, en vez de tarjetas duplicadas. Una fecha que ya empezó
+ * desaparece sola (si era la última del grupo, el grupo entero deja de
+ * ofrecerse). Cada fecha sigue siendo un curso real e independiente — esto
+ * solo agrupa cómo se muestran, no cambia nada de matrícula/cupo/liquidación.
+ */
+export async function getCourseCatalogo(): Promise<CatalogoCourse[]> {
+  const courses = await getCourses();
+
+  const grupos = new Map<string, Course[]>();
+  for (const c of courses) {
+    const raiz = c.grupoCodigo ?? c.code;
+    grupos.set(raiz, [...(grupos.get(raiz) ?? []), c]);
+  }
+
+  const resultado: CatalogoCourse[] = [];
+  for (const miembros of grupos.values()) {
+    if (miembros[0].modalidad === "continuo") {
+      resultado.push({ ...miembros[0], fechas: [] });
+      continue;
+    }
+
+    const vigentes = miembros
+      .filter((m) => !cohorteYaEmpezo(m))
+      .sort((a, b) => (dmyToISO(a.fecha) ?? "").localeCompare(dmyToISO(b.fecha) ?? ""));
+    if (vigentes.length === 0) continue;
+
+    const cupos = await Promise.all(vigentes.map((m) => cupoDisponible(m.code, m.cupoMaximo)));
+    resultado.push({
+      ...vigentes[0],
+      fechas: vigentes.map((m, i) => ({ code: m.code, fecha: m.fecha, cupoLleno: cupos[i].lleno })),
+    });
+  }
+
+  return resultado;
 }
 
 export async function getCourseByCode(code: string): Promise<Course | null> {

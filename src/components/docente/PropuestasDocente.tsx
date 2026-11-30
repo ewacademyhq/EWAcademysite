@@ -468,11 +468,13 @@ function PropuestaCard({
 
 export function PropuestasDocente({
   propuestas,
+  cursosDictando,
   verticales,
   onNuevaPropuesta,
   onActualizarPropuesta,
 }: {
   propuestas: Course[];
+  cursosDictando: Course[];
   verticales: string[];
   onNuevaPropuesta: (course: Course) => void;
   onActualizarPropuesta: (code: string, cambios: Partial<Course>) => void;
@@ -481,10 +483,34 @@ export function PropuestasDocente({
   const [form, setForm] = useState<EstructuraForm>(() => formVacio(verticales[0] ?? ""));
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [duplicarDesde, setDuplicarDesde] = useState<Course | null>(null);
+  const [pickNuevaFecha, setPickNuevaFecha] = useState("");
+  const [cargandoDuplicado, setCargandoDuplicado] = useState(false);
+
+  const cursosCohorte = cursosDictando.filter((c) => c.modalidad === "cohorte");
+
+  async function empezarNuevaFecha() {
+    const curso = cursosCohorte.find((c) => c.code === pickNuevaFecha);
+    if (!curso) return;
+    setCargandoDuplicado(true);
+    const modulos = await fetchModulos(curso.code);
+    setCargandoDuplicado(false);
+    setDuplicarDesde(curso);
+    setForm({ ...formDeCurso(curso, modulos), fechaInicio: "", diasSemana: [], horaInicio: "" });
+    setMostrarForm(true);
+    setPickNuevaFecha("");
+  }
+
+  function cancelar() {
+    setMostrarForm(false);
+    setDuplicarDesde(null);
+    setForm(formVacio(verticales[0] ?? ""));
+  }
 
   async function enviar() {
     setError(null);
     setEnviando(true);
+    const grupoCodigo = duplicarDesde ? duplicarDesde.grupoCodigo ?? duplicarDesde.code : undefined;
     const res = await fetch("/api/docente/propuestas", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -499,6 +525,7 @@ export function PropuestasDocente({
         fechaInicio: form.modalidad === "cohorte" ? form.fechaInicio : undefined,
         diasSemana: form.modalidad === "cohorte" ? form.diasSemana : undefined,
         horaInicio: form.modalidad === "cohorte" ? form.horaInicio : undefined,
+        grupoCodigo,
       }),
     });
     const data = await res.json().catch(() => null);
@@ -526,9 +553,9 @@ export function PropuestasDocente({
       estado: "propuesta",
       diasSemana: form.modalidad === "cohorte" ? form.diasSemana : null,
       horaInicio: form.modalidad === "cohorte" ? form.horaInicio : null,
+      grupoCodigo: grupoCodigo ?? null,
     });
-    setForm(formVacio(verticales[0] ?? ""));
-    setMostrarForm(false);
+    cancelar();
   }
 
   const puedeEnviar =
@@ -548,13 +575,45 @@ export function PropuestasDocente({
             Mandá la estructura de un curso nuevo para que administración la apruebe.
           </p>
         </div>
-        <button
-          onClick={() => setMostrarForm((v) => !v)}
-          className="h-10 shrink-0 bg-[var(--accent)] px-5 text-[12.5px] font-medium uppercase tracking-[.06em] text-[var(--accent-ink)]"
-        >
-          {mostrarForm ? "Cancelar" : "+ Proponer curso nuevo"}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {!mostrarForm && cursosCohorte.length > 0 && (
+            <>
+              <select
+                className="h-10 border border-[var(--line2)] bg-[var(--surface)] px-3 text-[12.5px]"
+                value={pickNuevaFecha}
+                onChange={(e) => setPickNuevaFecha(e.target.value)}
+              >
+                <option value="">Proponer nueva fecha de…</option>
+                {cursosCohorte.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.code} · {c.titulo}
+                  </option>
+                ))}
+              </select>
+              <button
+                onClick={empezarNuevaFecha}
+                disabled={!pickNuevaFecha || cargandoDuplicado}
+                className="h-10 border border-[var(--line2)] px-4 text-[12.5px] font-medium uppercase tracking-[.06em] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {cargandoDuplicado ? "Cargando…" : "Usar"}
+              </button>
+            </>
+          )}
+          <button
+            onClick={mostrarForm ? cancelar : () => setMostrarForm(true)}
+            className="h-10 shrink-0 bg-[var(--accent)] px-5 text-[12.5px] font-medium uppercase tracking-[.06em] text-[var(--accent-ink)]"
+          >
+            {mostrarForm ? "Cancelar" : "+ Proponer curso nuevo"}
+          </button>
+        </div>
       </div>
+
+      {mostrarForm && duplicarDesde && (
+        <p className="mt-4 border-l-[3px] border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-2.5 text-[13px] text-[var(--text)]">
+          Nueva fecha de <strong className="font-medium">{duplicarDesde.titulo}</strong> ({duplicarDesde.code}) — mismo
+          contenido, solo falta la fecha/horario nuevos.
+        </p>
+      )}
 
       {mostrarForm && (
         <div className="mt-5 border border-[var(--line2)] bg-[var(--surface)] p-5">

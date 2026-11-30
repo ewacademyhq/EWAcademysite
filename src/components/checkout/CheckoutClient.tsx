@@ -10,6 +10,7 @@ import { calcularEdad } from "@/lib/date";
 import { VERSION_DOCUMENTOS_LEGALES } from "@/lib/legal";
 import { passwordValida, PASSWORD_REQUISITOS_MSG } from "@/lib/password";
 import { formatHorarioSemanal } from "@/lib/schedule";
+import { cohorteYaEmpezo } from "@/lib/business";
 import { Toast } from "@/components/ui/Toast";
 import { createClient } from "@/lib/supabase/client";
 import { HCaptcha, type HCaptchaHandle } from "@/components/auth/HCaptcha";
@@ -18,6 +19,8 @@ type PayMethod = "mp" | "manual";
 
 const INSCRIPCIONES_CERRADAS_MSG =
   "Las inscripciones abren el 1° de diciembre de 2026. ¡Te esperamos!";
+const COHORTE_YA_EMPEZO_MSG =
+  "Esta fecha ya empezó — elegí otra fecha disponible desde el catálogo.";
 
 export function CheckoutClient({
   course,
@@ -61,8 +64,11 @@ export function CheckoutClient({
       ? `inicia ${course.fecha} · clases ${horario}`
       : `inicia ${course.fecha}`;
 
+  const yaEmpezo = cohorteYaEmpezo(course);
+
   const disabled =
     !enrollmentEnabled ||
+    yaEmpezo ||
     paying ||
     confirmed ||
     creatingAccount ||
@@ -281,6 +287,8 @@ export function CheckoutClient({
 
   const buttonLabel = !enrollmentEnabled
     ? "Inscripciones cerradas"
+    : yaEmpezo
+    ? "Esta fecha ya empezó"
     : creatingAccount
     ? "Creando tu cuenta…"
     : paying
@@ -559,7 +567,7 @@ export function CheckoutClient({
             type="button"
             onClick={handleConfirm}
             disabled={disabled}
-            title={!enrollmentEnabled ? INSCRIPCIONES_CERRADAS_MSG : undefined}
+            title={!enrollmentEnabled ? INSCRIPCIONES_CERRADAS_MSG : yaEmpezo ? COHORTE_YA_EMPEZO_MSG : undefined}
             className={`mt-6 flex h-12 w-full items-center px-5 text-[13px] font-medium uppercase tracking-[.06em] transition-colors ${
               disabled
                 ? "cursor-not-allowed bg-[var(--surface2)] text-[var(--faint)] opacity-70"
@@ -572,6 +580,12 @@ export function CheckoutClient({
           {!enrollmentEnabled && (
             <p className="mt-3 text-[12px] leading-[1.5] text-[var(--faint)]">
               {INSCRIPCIONES_CERRADAS_MSG}
+            </p>
+          )}
+
+          {enrollmentEnabled && yaEmpezo && (
+            <p className="mt-3 text-[12px] leading-[1.5] text-[var(--faint)]">
+              {COHORTE_YA_EMPEZO_MSG}
             </p>
           )}
 

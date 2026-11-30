@@ -8,14 +8,15 @@ import { ClosingPoster } from "@/components/landing/ClosingPoster";
 import { Footer } from "@/components/landing/Footer";
 import { WhatsAppFloat } from "@/components/landing/WhatsAppFloat";
 import { EnDesarrolloPopup } from "@/components/layout/EnDesarrolloPopup";
-import { getCourses, getVerticales } from "@/lib/data/courses";
+import { getCourses, getCourseCatalogo, getVerticales } from "@/lib/data/courses";
 import { getCurrentUser } from "@/lib/auth";
 import { getEnrollmentEnabled } from "@/lib/data/siteSettings";
 import { dmyToISO, mesAnioLabel, todayISO } from "@/lib/date";
 
 export default async function Home() {
-  const [courses, verticales, user, enrollmentEnabled] = await Promise.all([
+  const [courses, catalogo, verticales, user, enrollmentEnabled] = await Promise.all([
     getCourses(),
+    getCourseCatalogo(),
     getVerticales(),
     getCurrentUser(),
     getEnrollmentEnabled(),
@@ -36,7 +37,7 @@ export default async function Home() {
       <main>
         <Hero verticales={verticales} proximoInicioLabel={proximoInicioLabel} />
         <BrandStrip />
-        <Catalogo courses={courses} verticales={verticales} />
+        <Catalogo courses={catalogo} verticales={verticales} />
         <Modalidad />
         <Pagos />
         <ClosingPoster />

@@ -63,6 +63,7 @@ function courseToRow(c: Course) {
     estado: c.estado,
     dias_semana: c.modalidad === "cohorte" ? c.diasSemana ?? null : null,
     hora_inicio: c.modalidad === "cohorte" ? c.horaInicio ?? null : null,
+    grupo_codigo: c.modalidad === "cohorte" ? c.grupoCodigo ?? null : null,
   };
 }
 
@@ -111,6 +112,7 @@ export function AdminClient({
 
   const [editor, setEditor] = useState<"new" | "edit" | null>(null);
   const [editingCourse, setEditingCourse] = useState<Course | null>(null);
+  const [duplicarDesde, setDuplicarDesde] = useState<Course | null>(null);
   const [fichaId, setFichaId] = useState<number | null>(null);
   const [fichaHistorial, setFichaHistorial] = useState<AuditEntry[]>([]);
   const [dialog, setDialog] = useState<{ code: string; alumnos: number } | null>(null);
@@ -319,17 +321,26 @@ export function AdminClient({
 
   function openNewCourse() {
     setEditingCourse(null);
+    setDuplicarDesde(null);
     setEditor("new");
   }
 
   function openEditCourse(course: Course) {
     setEditingCourse(course);
+    setDuplicarDesde(null);
     setEditor("edit");
+  }
+
+  function openDuplicarCurso(course: Course) {
+    setEditingCourse(null);
+    setDuplicarDesde(course);
+    setEditor("new");
   }
 
   function closeEditor() {
     setEditor(null);
     setEditingCourse(null);
+    setDuplicarDesde(null);
   }
 
   async function crearCarpetaDrive(code: string): Promise<string | null> {
@@ -369,6 +380,18 @@ export function AdminClient({
       if (error) {
         flash(`No se pudo crear el curso: ${error.message}`);
         return;
+      }
+      if (duplicarDesde) {
+        const { data: modulosOrigen } = await supabase
+          .from("modules")
+          .select("numero, titulo, orden")
+          .eq("course_code", duplicarDesde.code)
+          .order("numero");
+        if (modulosOrigen && modulosOrigen.length > 0) {
+          await supabase.from("modules").insert(
+            modulosOrigen.map((m) => ({ course_code: course.code, numero: m.numero, titulo: m.titulo, orden: m.orden }))
+          );
+        }
       }
       let created = course;
       if (!course.driveFolderUrl) {
@@ -1032,6 +1055,7 @@ export function AdminClient({
           onEdit={openEditCourse}
           onDelete={requestDelete}
           onUnificar={unificarCurso}
+          onDuplicate={openDuplicarCurso}
         />
       )}
       {tab === "propuestas" && (
@@ -1075,9 +1099,10 @@ export function AdminClient({
       )}
 
       <CourseEditorDrawer
-        key={`${editor}-${editingCourse?.code ?? "new"}`}
+        key={`${editor}-${editingCourse?.code ?? duplicarDesde?.code ?? "new"}`}
         mode={editor}
         initialCourse={editingCourse}
+        duplicarDesde={duplicarDesde}
         courses={courses}
         docentes={docentesOptions}
         verticales={verticalesOptions}

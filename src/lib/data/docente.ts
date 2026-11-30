@@ -31,6 +31,7 @@ interface DocenteCourseRow {
   motivo_rechazo: string | null;
   dias_semana: number[] | null;
   hora_inicio: string | null;
+  grupo_codigo: string | null;
 }
 
 function mapCourseRow(row: DocenteCourseRow, docente: string): Course {
@@ -56,11 +57,12 @@ function mapCourseRow(row: DocenteCourseRow, docente: string): Course {
     motivoRechazo: row.motivo_rechazo,
     diasSemana: row.dias_semana,
     horaInicio: row.hora_inicio ? row.hora_inicio.slice(0, 5) : null,
+    grupoCodigo: row.grupo_codigo,
   };
 }
 
 const COURSE_COLUMNS =
-  "code, vertical, modalidad, titulo, descripcion, precio, fecha_inicio, fecha_fin, duracion, pago_tipo, pago_valor, comision, vendidos, vistas, drive_folder_url, clases_totales, estado, motivo_rechazo, dias_semana, hora_inicio";
+  "code, vertical, modalidad, titulo, descripcion, precio, fecha_inicio, fecha_fin, duracion, pago_tipo, pago_valor, comision, vendidos, vistas, drive_folder_url, clases_totales, estado, motivo_rechazo, dias_semana, hora_inicio, grupo_codigo";
 
 /** Cursos a cargo del docente autenticado (RLS de courses ya es de lectura pública). */
 export async function getMyTeachingCourses(teacherId: string, teacherNombre: string): Promise<Course[]> {

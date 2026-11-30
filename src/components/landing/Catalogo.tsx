@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { formatARS } from "@/lib/format";
 import { Reveal } from "@/components/ui/Reveal";
-import type { Course } from "@/lib/types";
+import type { CatalogoCourse } from "@/lib/data/courses";
 import { formatHorarioSemanal } from "@/lib/schedule";
 
 function ProximamenteTile({ grande = false }: { grande?: boolean }) {
@@ -32,7 +32,7 @@ export function Catalogo({
   courses: allCourses,
   verticales,
 }: {
-  courses: Course[];
+  courses: CatalogoCourse[];
   verticales: string[];
 }) {
   const [filter, setFilter] = useState<string>("Todas");
@@ -135,27 +135,55 @@ export function Catalogo({
                       pago único
                     </span>
                   </div>
-                  <div className="mt-2 text-[13px] text-[var(--dim)]">
-                    <span className="text-[var(--accent)]">→</span>{" "}
-                    {course.fecha === "Inmediato"
-                      ? "Ingreso inmediato"
-                      : `Inicio ${course.fecha}`}
-                  </div>
-                  {(() => {
-                    const horario = formatHorarioSemanal(course.diasSemana, course.horaInicio);
-                    return horario ? (
-                      <div className="mt-1 text-[13px] text-[var(--dim)]">
-                        <span className="text-[var(--accent)]">→</span> Clases {horario}
+                  {course.fechas.length === 0 ? (
+                    <>
+                      <div className="mt-2 text-[13px] text-[var(--dim)]">
+                        <span className="text-[var(--accent)]">→</span> Ingreso inmediato
                       </div>
-                    ) : null;
-                  })()}
-
-                  <a
-                    href={`/checkout/${course.code}`}
-                    className="mt-5 flex h-11 items-center justify-between border border-[var(--accent)] px-5 text-[13px] font-medium uppercase tracking-[.06em] text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
-                  >
-                    Matricularme <span>→</span>
-                  </a>
+                      <a
+                        href={`/checkout/${course.code}`}
+                        className="mt-5 flex h-11 items-center justify-between border border-[var(--accent)] px-5 text-[13px] font-medium uppercase tracking-[.06em] text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+                      >
+                        Matricularme <span>→</span>
+                      </a>
+                    </>
+                  ) : (
+                    <>
+                      {course.fechas.length === 1 &&
+                        (() => {
+                          const horario = formatHorarioSemanal(course.diasSemana, course.horaInicio);
+                          return horario ? (
+                            <div className="mt-2 text-[13px] text-[var(--dim)]">
+                              <span className="text-[var(--accent)]">→</span> Clases {horario}
+                            </div>
+                          ) : null;
+                        })()}
+                      <div className="mt-3 text-[11px] font-medium uppercase tracking-[.1em] text-[var(--faint)]">
+                        {course.fechas.length > 1 ? "Elegí tu fecha" : "Fecha de inicio"}
+                      </div>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {course.fechas.map((f) =>
+                          f.cupoLleno ? (
+                            <span
+                              key={f.code}
+                              className="flex h-10 cursor-not-allowed items-center border border-[var(--line2)] px-4 text-[12.5px] text-[var(--faint)] opacity-60"
+                              title="Esta fecha ya completó su cupo de alumnos"
+                            >
+                              {f.fecha} · sin cupo
+                            </span>
+                          ) : (
+                            <a
+                              key={f.code}
+                              href={`/checkout/${f.code}`}
+                              className="flex h-10 items-center border border-[var(--accent)] px-4 text-[12.5px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+                            >
+                              {f.fecha}
+                            </a>
+                          )
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
               </article>
             ))}

@@ -15,6 +15,8 @@ interface PropuestaBody {
   fechaInicio?: string;
   diasSemana?: number[];
   horaInicio?: string;
+  /** Código del curso publicado del que se copió el contenido, al proponer otra fecha del mismo curso (EWA-070). */
+  grupoCodigo?: string;
 }
 
 function validar(body: PropuestaBody): string | null {
@@ -70,6 +72,19 @@ export async function POST(request: NextRequest) {
   const { data: existentes } = await admin.from("courses").select("code");
   const code = nextCode(vertical.prefijo, existentes ?? []);
 
+  let grupoCodigo: string | null = null;
+  if (body.grupoCodigo) {
+    const { data: original } = await admin
+      .from("courses")
+      .select("docente_id, modalidad, estado, grupo_codigo")
+      .eq("code", body.grupoCodigo)
+      .maybeSingle();
+    if (!original || original.docente_id !== user.id || original.modalidad !== "cohorte" || original.estado !== "publicado") {
+      return NextResponse.json({ error: "No podés proponer una nueva fecha de ese curso" }, { status: 403 });
+    }
+    grupoCodigo = original.grupo_codigo ?? body.grupoCodigo;
+  }
+
   const { error: insertError } = await admin.from("courses").insert({
     code,
     vertical: body.vertical,
@@ -87,6 +102,7 @@ export async function POST(request: NextRequest) {
     fecha_inicio: body.modalidad === "cohorte" ? body.fechaInicio : null,
     dias_semana: body.modalidad === "cohorte" ? body.diasSemana : null,
     hora_inicio: body.modalidad === "cohorte" ? body.horaInicio : null,
+    grupo_codigo: body.modalidad === "cohorte" ? grupoCodigo : null,
   });
   if (insertError) {
     return NextResponse.json(

@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getCourseByCode } from "@/lib/data/courses";
 import { cupoDisponible } from "@/lib/data/cupo";
 import { createPreference, isMercadoPagoConfigured } from "@/lib/mercadopago";
-import { isCourseStale } from "@/lib/business";
+import { isCourseStale, cohorteYaEmpezo } from "@/lib/business";
 import { todayISO } from "@/lib/date";
 
 /**
@@ -53,6 +53,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Este curso ya no está disponible para nuevas matrículas." },
       { status: 404 }
+    );
+  }
+
+  if (!existing && cohorteYaEmpezo(course)) {
+    return NextResponse.json(
+      { error: "Esta fecha ya empezó — elegí otra fecha disponible desde el catálogo." },
+      { status: 409 }
     );
   }
 
