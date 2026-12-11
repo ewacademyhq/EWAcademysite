@@ -5,7 +5,6 @@ import { formatARS } from "@/lib/format";
 import { Reveal } from "@/components/ui/Reveal";
 import type { CatalogoCourse } from "@/lib/data/courses";
 import { formatHorarioSemanal } from "@/lib/schedule";
-import { isoToDMY } from "@/lib/date";
 
 function ProximamenteTile({ grande = false }: { grande?: boolean }) {
   return (
@@ -158,9 +157,6 @@ export function Catalogo({
                       {course.duracion && (
                         <div className="mt-2 text-[13px] text-[var(--dim)]">
                           <span className="text-[var(--accent)]">→</span> Duración {course.duracion}
-                          {course.fechas.length === 1 && course.fechaFin
-                            ? ` · termina ${isoToDMY(course.fechaFin)}`
-                            : ""}
                         </div>
                       )}
                       {course.fechas.length === 1 &&
@@ -180,22 +176,32 @@ export function Catalogo({
                           f.cupoLleno ? (
                             <span
                               key={f.code}
-                              className="flex h-10 cursor-not-allowed items-center border border-[var(--line2)] px-4 text-[12.5px] text-[var(--faint)] opacity-60"
+                              className="flex cursor-not-allowed flex-col items-center justify-center border border-[var(--line2)] px-4 py-1.5 text-[12.5px] text-[var(--faint)] opacity-60"
                               title="Esta fecha ya completó su cupo de alumnos"
                             >
-                              {f.fecha} · sin cupo
+                              <span>{f.fecha} · sin cupo</span>
+                              {f.fechaFin && <span className="text-[10.5px]">Termina aprox. {f.fechaFin}</span>}
                             </span>
                           ) : (
                             <a
                               key={f.code}
                               href={`/checkout/${f.code}`}
-                              className="flex h-10 items-center border border-[var(--accent)] px-4 text-[12.5px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
+                              className="flex flex-col items-center justify-center border border-[var(--accent)] px-4 py-1.5 text-[12.5px] font-medium text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
                             >
-                              {f.fecha}
+                              <span>{f.fecha}</span>
+                              {f.fechaFin && (
+                                <span className="text-[10.5px] font-normal opacity-80">Termina aprox. {f.fechaFin}</span>
+                              )}
                             </a>
                           )
                         )}
                       </div>
+                      {course.fechas.some((f) => f.fechaFin) && (
+                        <p className="mt-2 text-[11px] leading-[1.4] text-[var(--faint)]">
+                          La fecha de fin es aproximada — puede moverse por feriados, clases reprogramadas u otros
+                          imprevistos.
+                        </p>
+                      )}
                     </>
                   )}
                 </div>

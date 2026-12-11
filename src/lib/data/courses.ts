@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { isCourseStale, cohorteYaEmpezo } from "@/lib/business";
 import { cupoDisponible } from "@/lib/data/cupo";
-import { dmyToISO } from "@/lib/date";
+import { dmyToISO, isoToDMY } from "@/lib/date";
 import type { Course, CourseSession, EstadoCurso, PagoTipo, Modalidad, Vertical } from "@/lib/types";
 
 interface CourseRow {
@@ -96,6 +96,8 @@ export interface CatalogoFecha {
   code: string;
   /** DD/MM/AAAA. */
   fecha: string;
+  /** DD/MM/AAAA, o null si todavía no se cargó — fin aproximado de ESTA fecha puntual (cada una puede terminar un día distinto). */
+  fechaFin: string | null;
   cupoLleno: boolean;
 }
 
@@ -142,7 +144,12 @@ export async function getCourseCatalogo(): Promise<CatalogoCourse[]> {
     const cupos = await Promise.all(vigentes.map((m) => cupoDisponible(m.code, m.cupoMaximo)));
     resultado.push({
       ...vigentes[0],
-      fechas: vigentes.map((m, i) => ({ code: m.code, fecha: m.fecha, cupoLleno: cupos[i].lleno })),
+      fechas: vigentes.map((m, i) => ({
+        code: m.code,
+        fecha: m.fecha,
+        fechaFin: m.fechaFin ? isoToDMY(m.fechaFin) : null,
+        cupoLleno: cupos[i].lleno,
+      })),
     });
   }
 
