@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import {
   DIAS_SEMANA,
+  diaIso,
   encontrarConflictoDePatron,
+  nombreDiaSemanaPlural,
   ocurrenciasEnRango,
   type PatronCurso,
 } from "@/lib/schedule";
@@ -144,6 +146,29 @@ export function HorarioCalendar({
     return mapa;
   }, [otrosPatrones, sesiones, mesVisible, excludeCode]);
 
+  const diaElegido = diasSeleccionados.length === 1 ? diasSeleccionados[0] : null;
+  const nombreDiaElegido = diaElegido ? nombreDiaSemanaPlural(diaElegido) : null;
+
+  // Desglose exacto de horarios ocupados ese día de la semana (cualquier
+  // semana futura, no solo el mes visible) — antes solo se veía al pasar el
+  // mouse sobre el calendario, lo que generaba confusión.
+  const horariosDelDiaElegido = useMemo(() => {
+    if (!diaElegido) return [];
+    const lista: { hora: string; titulo: string; code: string }[] = [];
+    for (const p of otrosPatrones) {
+      if (p.horaInicio && p.diasSemana?.includes(diaElegido)) {
+        lista.push({ hora: p.horaInicio, titulo: p.titulo, code: p.code });
+      }
+    }
+    for (const s of sesiones) {
+      if (s.courseCode === excludeCode) continue;
+      if (diaIso(new Date(s.fecha)) === diaElegido) {
+        lista.push({ hora: new Date(s.fecha).toTimeString().slice(0, 5), titulo: s.titulo, code: s.courseCode });
+      }
+    }
+    return lista.sort((a, b) => a.hora.localeCompare(b.hora));
+  }, [diaElegido, otrosPatrones, sesiones, excludeCode]);
+
   const conflicto =
     diasSeleccionados.length > 0 && horaSeleccionada && fechaInicio
       ? encontrarConflictoDePatron(
@@ -221,15 +246,19 @@ export function HorarioCalendar({
                   } ${onElegirFecha && !esPasado ? "cursor-pointer" : "cursor-default"}`}
                 >
                   <span>{fecha.getDate()}</span>
-                  {ocupado.length > 0 && <span className="text-[9.5px] text-[var(--danger)]">{ocupado.length} ocupado{ocupado.length > 1 ? "s" : ""}</span>}
+                  {ocupado.length > 0 && (
+                    <span className="text-center text-[9px] leading-tight text-[var(--danger)]">
+                      {[...new Set(ocupado.map((o) => o.hora).filter(Boolean))].join(", ")}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
 
           <p className="mt-3 text-[11.5px] leading-[1.5] text-[var(--faint)]">
-            <span className="text-[var(--danger)]">■</span> horario ya ocupado por otro curso (clase recurrente o
-            agendada) — con una sola cuenta de Zoom no se puede dar dos a la vez.
+            <span className="text-[var(--danger)]">■</span> día con un horario ya ocupado (se ve la hora en la celda)
+            — con una sola cuenta de Zoom no se puede dar dos clases a la vez.
             {diasSeleccionados.length > 0 && (
               <>
                 {" "}
@@ -237,6 +266,25 @@ export function HorarioCalendar({
               </>
             )}
           </p>
+
+          {nombreDiaElegido && (
+            <div className="mt-3 border-t border-[var(--line)] pt-3">
+              <div className="text-[11px] font-medium uppercase tracking-[.1em] text-[var(--faint)]">
+                Horarios ya ocupados los {nombreDiaElegido}
+              </div>
+              {horariosDelDiaElegido.length === 0 ? (
+                <p className="mt-1.5 text-[12.5px] text-[var(--dim)]">Ninguno — cualquier hora está libre ese día.</p>
+              ) : (
+                <ul className="mt-1.5 flex flex-col gap-1">
+                  {horariosDelDiaElegido.map((h, i) => (
+                    <li key={i} className="text-[12.5px] text-[var(--dim)]">
+                      <span className="font-medium text-[var(--danger)]">{h.hora}</span> — {h.titulo} ({h.code})
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           {conflicto && (
             <p className="mt-3 border-l-[3px] border-[var(--danger)] bg-[var(--danger-soft)] px-4 py-2.5 text-[13px] text-[var(--danger)]">

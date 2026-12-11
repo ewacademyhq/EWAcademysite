@@ -5,6 +5,7 @@ import { formatARS } from "@/lib/format";
 import { Reveal } from "@/components/ui/Reveal";
 import type { CatalogoCourse } from "@/lib/data/courses";
 import { formatHorarioSemanal } from "@/lib/schedule";
+import { isoToDMY } from "@/lib/date";
 
 function ProximamenteTile({ grande = false }: { grande?: boolean }) {
   return (
@@ -140,6 +141,11 @@ export function Catalogo({
                       <div className="mt-2 text-[13px] text-[var(--dim)]">
                         <span className="text-[var(--accent)]">→</span> Ingreso inmediato
                       </div>
+                      {course.duracion && (
+                        <div className="mt-1 text-[13px] text-[var(--dim)]">
+                          <span className="text-[var(--accent)]">→</span> Duración {course.duracion}
+                        </div>
+                      )}
                       <a
                         href={`/checkout/${course.code}`}
                         className="mt-5 flex h-11 items-center justify-between border border-[var(--accent)] px-5 text-[13px] font-medium uppercase tracking-[.06em] text-[var(--accent)] transition-colors hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
@@ -149,11 +155,19 @@ export function Catalogo({
                     </>
                   ) : (
                     <>
+                      {course.duracion && (
+                        <div className="mt-2 text-[13px] text-[var(--dim)]">
+                          <span className="text-[var(--accent)]">→</span> Duración {course.duracion}
+                          {course.fechas.length === 1 && course.fechaFin
+                            ? ` · termina ${isoToDMY(course.fechaFin)}`
+                            : ""}
+                        </div>
+                      )}
                       {course.fechas.length === 1 &&
                         (() => {
                           const horario = formatHorarioSemanal(course.diasSemana, course.horaInicio);
                           return horario ? (
-                            <div className="mt-2 text-[13px] text-[var(--dim)]">
+                            <div className="mt-1 text-[13px] text-[var(--dim)]">
                               <span className="text-[var(--accent)]">→</span> Clases {horario}
                             </div>
                           ) : null;

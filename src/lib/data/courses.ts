@@ -12,6 +12,7 @@ interface CourseRow {
   descripcion: string;
   precio: number;
   fecha_inicio: string | null;
+  fecha_fin: string | null;
   duracion: string;
   pago_tipo: PagoTipo;
   pago_valor: number;
@@ -56,6 +57,7 @@ function mapRow(row: CourseRow): Course {
     desc: row.descripcion,
     precio: Number(row.precio),
     fecha: row.modalidad === "continuo" ? "Inmediato" : formatFecha(row.fecha_inicio),
+    fechaFin: row.modalidad === "cohorte" ? row.fecha_fin : null,
     duracion: row.duracion,
     docente: docenteNombre(row),
     pagoTipo: row.pago_tipo,
@@ -76,7 +78,7 @@ function mapRow(row: CourseRow): Course {
 }
 
 const COURSE_COLUMNS =
-  "code, vertical, modalidad, titulo, descripcion, precio, fecha_inicio, duracion, pago_tipo, pago_valor, comision, contenido_actualizado_at, vendidos, vistas, drive_folder_url, imagen_url, cupo_maximo, estado, dias_semana, hora_inicio, grupo_codigo, docente:users!docente_id(nombre, bio)";
+  "code, vertical, modalidad, titulo, descripcion, precio, fecha_inicio, fecha_fin, duracion, pago_tipo, pago_valor, comision, contenido_actualizado_at, vendidos, vistas, drive_folder_url, imagen_url, cupo_maximo, estado, dias_semana, hora_inicio, grupo_codigo, docente:users!docente_id(nombre, bio)";
 
 /** Catálogo público — excluye lo que no esté publicado, y los autogestionados que quedaron sin actualizar hace más de 6 meses (siguen accesibles para quien ya se matriculó, ver getCourseByCode). */
 export async function getCourses(): Promise<Course[]> {

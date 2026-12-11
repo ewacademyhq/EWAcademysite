@@ -5,7 +5,7 @@ import type { Course, PagoTipo } from "@/lib/types";
 import { formatARS } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { todayISO, dmyToISO } from "@/lib/date";
-import { DIAS_SEMANA } from "@/lib/schedule";
+import { DIAS_SEMANA, finEfectivoCohorte } from "@/lib/schedule";
 import { HorarioCalendar } from "@/components/calendar/HorarioCalendar";
 
 interface ModuleRowLite {
@@ -90,6 +90,14 @@ function PropuestaPendiente({
   const [motivo, setMotivo] = useState("");
   const [trabajando, setTrabajando] = useState(false);
 
+  // Siempre 1 clase por semana — se sugiere sola a partir de inicio + día +
+  // clases totales (ya fijadas por el docente al proponer). Si el admin la
+  // toca, fechaFin manda y deja de actualizarse.
+  const fechaFinSugerida =
+    course.modalidad === "cohorte" && fechaInicio && diasSemana.length > 0 && course.clasesTotales
+      ? finEfectivoCohorte(fechaInicio, null, course.clasesTotales, diasSemana)
+      : null;
+
   async function aprobar() {
     setTrabajando(true);
     await onAprobar(course.code, {
@@ -100,7 +108,7 @@ function PropuestaPendiente({
       cupoMaximo: cupoMaximo ? Number(cupoMaximo) : null,
       cupoMinimo: course.modalidad === "cohorte" && cupoMinimo ? Number(cupoMinimo) : null,
       fechaInicioIso: course.modalidad === "cohorte" && fechaInicio ? fechaInicio : null,
-      fechaFinIso: course.modalidad === "cohorte" && fechaFin ? fechaFin : null,
+      fechaFinIso: course.modalidad === "cohorte" ? fechaFin || fechaFinSugerida : null,
       diasSemana: course.modalidad === "cohorte" && diasSemana.length > 0 ? diasSemana : null,
       horaInicio: course.modalidad === "cohorte" && horaInicio ? horaInicio : null,
     });
@@ -183,7 +191,18 @@ function PropuestaPendiente({
                 </div>
                 <div>
                   <label className={labelClass}>Fin de cohorte</label>
-                  <input type="date" min={todayISO()} className={`${inputClass} mt-1.5`} value={fechaFin} onChange={(e) => setFechaFin(e.target.value)} />
+                  <input
+                    type="date"
+                    min={todayISO()}
+                    className={`${inputClass} mt-1.5`}
+                    value={fechaFin || fechaFinSugerida || ""}
+                    onChange={(e) => setFechaFin(e.target.value)}
+                  />
+                  {fechaFinSugerida && !fechaFin && (
+                    <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">
+                      Calculada sola ({course.clasesTotales} semanas desde el inicio) — la podés pisar si hace falta.
+                    </p>
+                  )}
                 </div>
               </>
             )}
@@ -198,7 +217,7 @@ function PropuestaPendiente({
                   <input type="time" className={`${inputClass} mt-1.5`} value={horaInicio} onChange={(e) => setHoraInicio(e.target.value)} />
                 </div>
                 <div>
-                  <label className={labelClass}>Días de la semana</label>
+                  <label className={labelClass}>Día de la semana</label>
                   <div className="mt-1.5 flex flex-wrap gap-2">
                     {DIAS_SEMANA.map((d) => {
                       const activo = diasSemana.includes(d.value);
@@ -206,9 +225,7 @@ function PropuestaPendiente({
                         <button
                           type="button"
                           key={d.value}
-                          onClick={() =>
-                            setDiasSemana((prev) => (activo ? prev.filter((v) => v !== d.value) : [...prev, d.value]))
-                          }
+                          onClick={() => setDiasSemana(activo ? [] : [d.value])}
                           className={`h-9 w-12 border text-[12px] font-medium transition-colors ${
                             activo
                               ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
@@ -226,7 +243,7 @@ function PropuestaPendiente({
                 diasSeleccionados={diasSemana}
                 horaSeleccionada={horaInicio}
                 fechaInicio={fechaInicio}
-                fechaFin={fechaFin || null}
+                fechaFin={fechaFin || fechaFinSugerida}
                 clasesTotales={course.clasesTotales ?? null}
                 excludeCode={course.code}
               />

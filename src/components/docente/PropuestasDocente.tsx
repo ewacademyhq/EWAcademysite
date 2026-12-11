@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { Course, Modalidad } from "@/lib/types";
 import { formatARS } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
-import { DIAS_SEMANA } from "@/lib/schedule";
+import { DIAS_SEMANA, finEfectivoCohorte, formatDuracionSemanas } from "@/lib/schedule";
 import { HorarioCalendar } from "@/components/calendar/HorarioCalendar";
 import { dmyToISO } from "@/lib/date";
 
@@ -44,6 +44,11 @@ function formVacio(primeraVertical: string): EstructuraForm {
     diasSemana: [],
     horaInicio: "",
   };
+}
+
+/** Para cohorte, "duración" sale sola de la cantidad de semanas (siempre 1 clase por semana) — el campo de texto libre solo se usa en autogestionado. */
+function duracionEfectiva(form: EstructuraForm): string {
+  return form.modalidad === "cohorte" ? formatDuracionSemanas(Number(form.clasesTotales) || 0) : form.duracion;
 }
 
 function formDeCurso(course: Course, modulos: string[]): EstructuraForm {
@@ -110,23 +115,25 @@ function EstructuraFields({
             <option value="continuo">Autogestionado</option>
           </select>
         </div>
-        <div>
-          <label className={labelClass}>Duración</label>
-          <input
-            className={`${inputClass} mt-1.5`}
-            placeholder="ej: 4 meses"
-            value={form.duracion}
-            onChange={(e) => patch("duracion", e.target.value)}
-          />
-        </div>
-        {form.modalidad === "cohorte" && (
+        {form.modalidad === "continuo" ? (
           <div>
-            <label className={labelClass}>Cantidad de clases</label>
+            <label className={labelClass}>Duración</label>
+            <input
+              className={`${inputClass} mt-1.5`}
+              placeholder="ej: 4 meses"
+              value={form.duracion}
+              onChange={(e) => patch("duracion", e.target.value)}
+            />
+          </div>
+        ) : (
+          <div>
+            <label className={labelClass}>Duración (semanas)</label>
             <input
               className={`${inputClass} mt-1.5`}
               value={form.clasesTotales}
               onChange={(e) => patch("clasesTotales", e.target.value.replace(/[^0-9]/g, ""))}
             />
+            <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">Siempre 1 clase por semana.</p>
           </div>
         )}
       </div>
@@ -155,7 +162,7 @@ function EstructuraFields({
             </div>
           </div>
           <div>
-            <label className={labelClass}>Días de la semana</label>
+            <label className={labelClass}>Día de la semana</label>
             <div className="mt-1.5 flex flex-wrap gap-2">
               {DIAS_SEMANA.map((d) => {
                 const activo = form.diasSemana.includes(d.value);
@@ -163,12 +170,7 @@ function EstructuraFields({
                   <button
                     type="button"
                     key={d.value}
-                    onClick={() =>
-                      patch(
-                        "diasSemana",
-                        activo ? form.diasSemana.filter((v) => v !== d.value) : [...form.diasSemana, d.value]
-                      )
-                    }
+                    onClick={() => patch("diasSemana", activo ? [] : [d.value])}
                     className={`h-9 w-14 border text-[12.5px] font-medium transition-colors ${
                       activo
                         ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
@@ -184,6 +186,13 @@ function EstructuraFields({
           <p className="text-[11.5px] leading-[1.5] text-[var(--faint)]">
             Es tentativo — administración puede ajustarlo al aprobar la propuesta. Revisá el calendario antes de
             mandarla: con una sola cuenta de Zoom, dos cursos no pueden tener clase al mismo tiempo.
+            {(() => {
+              const fin =
+                form.fechaInicio && form.diasSemana.length > 0 && Number(form.clasesTotales) > 0
+                  ? finEfectivoCohorte(form.fechaInicio, null, Number(form.clasesTotales), form.diasSemana)
+                  : null;
+              return fin ? ` Termina aproximadamente el ${fin.split("-").reverse().join("/")}.` : "";
+            })()}
           </p>
           <HorarioCalendar
             diasSeleccionados={form.diasSemana}
@@ -367,7 +376,7 @@ function PropuestaCard({
         descripcion: form.descripcion,
         vertical: form.vertical,
         modalidad: form.modalidad,
-        duracion: form.duracion,
+        duracion: duracionEfectiva(form),
         clasesTotales: form.modalidad === "cohorte" ? Number(form.clasesTotales) : undefined,
         modulos: form.modulos,
         fechaInicio: form.modalidad === "cohorte" ? form.fechaInicio || undefined : undefined,
@@ -386,7 +395,7 @@ function PropuestaCard({
       desc: form.descripcion,
       vertical: form.vertical,
       modalidad: form.modalidad,
-      duracion: form.duracion,
+      duracion: duracionEfectiva(form),
       clasesTotales: form.modalidad === "cohorte" ? Number(form.clasesTotales) : null,
       estado: "propuesta",
       motivoRechazo: null,
@@ -519,7 +528,7 @@ export function PropuestasDocente({
         descripcion: form.descripcion,
         vertical: form.vertical,
         modalidad: form.modalidad,
-        duracion: form.duracion,
+        duracion: duracionEfectiva(form),
         clasesTotales: form.modalidad === "cohorte" ? Number(form.clasesTotales) : undefined,
         modulos: form.modulos,
         fechaInicio: form.modalidad === "cohorte" ? form.fechaInicio : undefined,
@@ -540,7 +549,7 @@ export function PropuestasDocente({
       desc: form.descripcion,
       vertical: form.vertical,
       modalidad: form.modalidad,
-      duracion: form.duracion,
+      duracion: duracionEfectiva(form),
       clasesTotales: form.modalidad === "cohorte" ? Number(form.clasesTotales) : null,
       precio: 0,
       fecha: form.modalidad === "cohorte" && form.fechaInicio ? form.fechaInicio.split("-").reverse().join("/") : "A definir",
@@ -562,9 +571,9 @@ export function PropuestasDocente({
     form.titulo.trim().length >= 5 &&
     form.descripcion.trim().length >= 20 &&
     form.vertical &&
-    form.duracion.trim() &&
-    (form.modalidad !== "cohorte" ||
-      (Number(form.clasesTotales) > 0 && form.fechaInicio && form.diasSemana.length > 0 && form.horaInicio));
+    (form.modalidad === "cohorte"
+      ? Number(form.clasesTotales) > 0 && form.fechaInicio && form.diasSemana.length > 0 && form.horaInicio
+      : form.duracion.trim());
 
   return (
     <div className="border-t-2 border-[var(--line)] px-[34px] py-8">

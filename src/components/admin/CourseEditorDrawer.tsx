@@ -8,7 +8,7 @@ import { todayISO, isoToDMY, dmyToISO } from "@/lib/date";
 import { createClient } from "@/lib/supabase/client";
 import type { PersonOption, VerticalOption } from "@/lib/data/admin";
 import type { ModuleRow } from "@/lib/data/mycourse";
-import { DIAS_SEMANA } from "@/lib/schedule";
+import { DIAS_SEMANA, finEfectivoCohorte, formatDuracionSemanas } from "@/lib/schedule";
 import { HorarioCalendar } from "@/components/calendar/HorarioCalendar";
 
 const NUEVA_VERTICAL = "__nueva__";
@@ -282,6 +282,13 @@ export function CourseEditorDrawer({
   const pagoValor = Number(draft.pagoValor) || 0;
   const comision = Number(draft.comision) || 0;
   const clasesTotales = Number(draft.clasesTotales) || 0;
+  const fechaInicioIso = dmyToISO(draft.fecha);
+  // Siempre 1 clase por semana — la fecha de fin sale sola de inicio + día + semanas.
+  // Sugerida nada más: si el admin la toca, draft.fechaFin manda y deja de actualizarse sola.
+  const fechaFinSugerida =
+    draft.modalidad === "cohorte" && fechaInicioIso && draft.diasSemana.length > 0 && clasesTotales > 0
+      ? finEfectivoCohorte(fechaInicioIso, null, clasesTotales, draft.diasSemana)
+      : null;
   const cupoMaximo = Number(draft.cupoMaximo) || 0;
   const cupoMinimo = Number(draft.cupoMinimo) || 0;
   const bolsillo = Number(draft.bolsillo) || 0;
@@ -309,7 +316,7 @@ export function CourseEditorDrawer({
   if (comision < 0 || comision > 15) errores.push("La comisión de pasarela va entre 0% y 15%.");
   if (draft.pagoTipo === "pct" && (pagoValor < 1 || pagoValor > 90)) errores.push("El porcentaje al docente va entre 1% y 90%.");
   if (draft.pagoTipo === "fijo" && (pagoValor < 1 || pagoValor >= precio)) errores.push("El monto fijo al docente tiene que ser mayor a 0 y menor al precio.");
-  if (draft.modalidad === "cohorte" && clasesTotales <= 0) errores.push("Las clases totales son obligatorias para un curso de cohorte.");
+  if (draft.modalidad === "cohorte" && clasesTotales <= 0) errores.push("La duración en semanas es obligatoria para un curso de cohorte.");
   if (draft.fechaFin && draft.fechaFin <= todayISO()) errores.push("La fecha de fin de cohorte tiene que ser posterior a hoy.");
   if (draft.modalidad === "cohorte" && draft.diasSemana.length > 0 && !draft.horaInicio) {
     errores.push("Falta la hora de las clases en vivo.");
@@ -347,12 +354,12 @@ export function CourseEditorDrawer({
       pagoTipo: draft.pagoTipo,
       pagoValor,
       clasesTotales: draft.modalidad === "cohorte" ? clasesTotales : null,
-      fechaFin: draft.modalidad === "cohorte" ? draft.fechaFin || null : null,
+      fechaFin: draft.modalidad === "cohorte" ? draft.fechaFin || fechaFinSugerida : null,
       cupoMaximo: draft.cupoMaximo ? cupoMaximo : null,
       cupoMinimo: draft.modalidad === "cohorte" && draft.cupoMinimo ? cupoMinimo : null,
       desc: draft.desc,
       fecha: draft.fecha,
-      duracion: draft.duracion,
+      duracion: draft.modalidad === "cohorte" && clasesTotales > 0 ? formatDuracionSemanas(clasesTotales) : draft.duracion,
       vendidos: draft.vendidos,
       vistas: draft.vistas,
       imagenUrl: draft.imagenUrl || null,
@@ -597,15 +604,17 @@ export function CourseEditorDrawer({
                 </p>
               )}
             </div>
-            <div>
-              <label className={labelClass}>Duración</label>
-              <input
-                className={`${inputClass} mt-2`}
-                placeholder="ej: 4 meses"
-                value={draft.duracion}
-                onChange={(e) => patch("duracion", e.target.value)}
-              />
-            </div>
+            {draft.modalidad === "continuo" && (
+              <div>
+                <label className={labelClass}>Duración</label>
+                <input
+                  className={`${inputClass} mt-2`}
+                  placeholder="ej: 4 meses"
+                  value={draft.duracion}
+                  onChange={(e) => patch("duracion", e.target.value)}
+                />
+              </div>
+            )}
           </div>
 
           <div className="flex gap-px bg-[var(--line)]">
@@ -733,28 +742,30 @@ export function CourseEditorDrawer({
                 </p>
               </div>
               <div>
-                <label className={labelClass}>Fin de cohorte</label>
-                <input
-                  type="date"
-                  className={`${inputClass} mt-2`}
-                  min={minFechaFin}
-                  value={draft.fechaFin}
-                  onChange={(e) => patch("fechaFin", e.target.value)}
-                />
-                <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">
-                  Opcional. Si se completa, las matrículas de esta cohorte se
-                  finalizan solas en esa fecha. Tiene que ser una fecha futura.
-                </p>
-              </div>
-              <div>
-                <label className={labelClass}>Cantidad total de clases</label>
+                <label className={labelClass}>Duración (semanas)</label>
                 <input
                   className={`${inputClass} mt-2`}
                   value={draft.clasesTotales}
                   onChange={(e) => patch("clasesTotales", e.target.value.replace(/[^0-9]/g, ""))}
                 />
                 <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">
-                  Es el denominador fijo del pago al docente (clases dadas en el mes ÷ este número). No lo cambies una vez empezado el cursado salvo que haga falta corregirlo.
+                  Siempre 1 clase por semana. También es el denominador fijo del pago al docente — no lo cambies una
+                  vez empezado el cursado salvo que haga falta corregirlo.
+                </p>
+              </div>
+              <div>
+                <label className={labelClass}>Fin de cohorte</label>
+                <input
+                  type="date"
+                  className={`${inputClass} mt-2`}
+                  min={minFechaFin}
+                  value={draft.fechaFin || fechaFinSugerida || ""}
+                  onChange={(e) => patch("fechaFin", e.target.value)}
+                />
+                <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">
+                  {fechaFinSugerida && !draft.fechaFin
+                    ? "Calculada sola a partir de la fecha de inicio, el día y la duración — la podés pisar si hace falta."
+                    : "Las matrículas de esta cohorte se finalizan solas en esa fecha."}
                 </p>
               </div>
               <div>
@@ -785,7 +796,7 @@ export function CourseEditorDrawer({
                   />
                 </div>
                 <div>
-                  <label className={labelClass}>Días de la semana</label>
+                  <label className={labelClass}>Día de la semana</label>
                   <div className="mt-1.5 flex flex-wrap gap-2">
                     {DIAS_SEMANA.map((d) => {
                       const activo = draft.diasSemana.includes(d.value);
@@ -793,12 +804,7 @@ export function CourseEditorDrawer({
                         <button
                           type="button"
                           key={d.value}
-                          onClick={() =>
-                            patch(
-                              "diasSemana",
-                              activo ? draft.diasSemana.filter((v) => v !== d.value) : [...draft.diasSemana, d.value]
-                            )
-                          }
+                          onClick={() => patch("diasSemana", activo ? [] : [d.value])}
                           className={`h-9 w-12 border text-[12px] font-medium transition-colors ${
                             activo
                               ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
@@ -819,8 +825,8 @@ export function CourseEditorDrawer({
               <HorarioCalendar
                 diasSeleccionados={draft.diasSemana}
                 horaSeleccionada={draft.horaInicio}
-                fechaInicio={dmyToISO(draft.fecha) ?? ""}
-                fechaFin={draft.fechaFin || null}
+                fechaInicio={fechaInicioIso ?? ""}
+                fechaFin={draft.fechaFin || fechaFinSugerida}
                 clasesTotales={clasesTotales || null}
                 excludeCode={draft.origCode ?? undefined}
                 onElegirFecha={(fecha) => patch("fecha", isoToDMY(fecha))}

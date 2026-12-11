@@ -131,12 +131,28 @@ const NOMBRES_DIA: Record<number, string> = {
   7: "domingo",
 };
 
+/** 2 -> "martes". */
+export function nombreDiaSemana(dia: number): string {
+  return NOMBRES_DIA[dia] ?? "";
+}
+
+/** 2 -> "martes" (invariante). 6 -> "sábados", 7 -> "domingos" (los únicos dos días que sí cambian en plural). */
+export function nombreDiaSemanaPlural(dia: number): string {
+  const nombre = nombreDiaSemana(dia);
+  return dia === 6 || dia === 7 ? `${nombre}s` : nombre;
+}
+
 /** [2,4] -> "martes y jueves". [1,3,5] -> "lunes, miércoles y viernes". */
 export function formatDiasSemana(dias: number[]): string {
   const nombres = [...dias].sort((a, b) => a - b).map((d) => NOMBRES_DIA[d]).filter(Boolean);
   if (nombres.length === 0) return "";
   if (nombres.length === 1) return nombres[0];
   return `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
+}
+
+/** 8 -> "8 semanas". 1 -> "1 semana". Un curso de cohorte siempre da 1 clase por semana, así que la duración y la cantidad de clases son el mismo número. */
+export function formatDuracionSemanas(semanas: number): string {
+  return `${semanas} semana${semanas === 1 ? "" : "s"}`;
 }
 
 /** Texto público del horario semanal fijo de un curso ("martes y jueves, 19:00 hs"), o null si todavía no se cargó. */
