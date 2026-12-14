@@ -15,6 +15,22 @@ async function handlePaymentId(paymentId: string | null) {
     const enrollmentId = Number(payment.external_reference);
     const supabase = createAdminClient();
 
+    // Mercado Pago manda esta notificación más de una vez para el mismo pago
+    // (reintentos, o un aviso por creación y otro por actualización) — sin
+    // este chequeo, cada aviso repetido volvía a sumar `vendidos` y a
+    // insertar un pago duplicado. Como el modelo es pago único, una sola
+    // acreditación "acreditado" por matrícula alcanza para frenar el resto.
+    const { data: yaAcreditado } = await supabase
+      .from("payments")
+      .select("id")
+      .eq("enrollment_id", enrollmentId)
+      .eq("estado", "acreditado")
+      .maybeSingle();
+
+    if (yaAcreditado) {
+      return NextResponse.json({ ok: true });
+    }
+
     const { data: enrollment } = await supabase
       .from("enrollments")
       .select("course_code")

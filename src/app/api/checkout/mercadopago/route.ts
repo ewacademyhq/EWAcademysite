@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
   try {
     const preference = await createPreference({
       enrollmentId,
-      courseTitle: course.titulo,
+      courseCode: course.code,
       precio: course.precio,
       siteUrl,
     });

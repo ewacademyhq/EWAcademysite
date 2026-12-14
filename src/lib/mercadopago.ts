@@ -8,7 +8,7 @@ export function isMercadoPagoConfigured(): boolean {
 
 interface CreatePreferenceArgs {
   enrollmentId: number;
-  courseTitle: string;
+  courseCode: string;
   precio: number;
   siteUrl: string;
 }
@@ -16,6 +16,14 @@ interface CreatePreferenceArgs {
 interface MpPreference {
   id: string;
   init_point: string;
+}
+
+// Mercado Pago recorta el resumen de tarjeta a 22 caracteres — lo que no
+// entre ahí no se muestra, no da error.
+const MP_STATEMENT_DESCRIPTOR_MAX = 22;
+
+function buildItemLabel(courseCode: string): string {
+  return `EW Academy – ${courseCode}`;
 }
 
 /**
@@ -27,7 +35,7 @@ interface MpPreference {
  */
 export async function createPreference({
   enrollmentId,
-  courseTitle,
+  courseCode,
   precio,
   siteUrl,
 }: CreatePreferenceArgs): Promise<MpPreference> {
@@ -48,12 +56,13 @@ export async function createPreference({
     body: JSON.stringify({
       items: [
         {
-          title: courseTitle,
+          title: buildItemLabel(courseCode),
           quantity: 1,
           unit_price: precio,
           currency_id: "ARS",
         },
       ],
+      statement_descriptor: buildItemLabel(courseCode).slice(0, MP_STATEMENT_DESCRIPTOR_MAX),
       external_reference: String(enrollmentId),
       back_urls: {
         success: `${siteUrl}/panel`,
