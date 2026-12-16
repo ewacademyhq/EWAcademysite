@@ -2,9 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCourseByCode } from "@/lib/data/courses";
-import { cupoDisponible } from "@/lib/data/cupo";
 import { createPreference, isMercadoPagoConfigured } from "@/lib/mercadopago";
-import { isCourseStale, cohorteYaEmpezo } from "@/lib/business";
 import { todayISO } from "@/lib/date";
 
 /**
@@ -38,67 +36,44 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Curso no encontrado" }, { status: 404 });
   }
 
-  const { data: existing } = await supabase
-    .from("enrollments")
-    .select("id, estado")
-    .eq("user_id", user.id)
-    .eq("course_code", courseCode)
-    .maybeSingle();
+  // Toda la validación de negocio (curso publicado/vigente, cupo,
+  // inscripciones habilitadas) vive ahora en esta función de la base, no
+  // acá — hallazgo de seguridad (auditoría 2026-12-15): la policy de INSERT
+  // de `enrollments` no validaba nada de esto, así que cualquiera podía
+  // crear una matrícula pendiente para cualquier curso llamando directo a
+  // la API de Supabase, sin pasar por esta ruta.
+  const { data: result, error: rpcError } = await supabase.rpc("crear_matricula_pendiente", {
+    p_course_code: courseCode,
+    p_medio: "Mercado Pago",
+  });
 
-  if (existing?.estado === "activa") {
+  if (rpcError) {
+    return NextResponse.json({ error: rpcError.message }, { status: 409 });
+  }
+
+  if (result.yaActiva) {
     return NextResponse.json({ mode: "already-active" });
   }
 
-  if (!existing && (course.estado !== "publicado" || isCourseStale(course))) {
-    return NextResponse.json(
-      { error: "Este curso ya no está disponible para nuevas matrículas." },
-      { status: 404 }
-    );
-  }
-
-  if (!existing && cohorteYaEmpezo(course)) {
-    return NextResponse.json(
-      { error: "Esta fecha ya empezó — elegí otra fecha disponible desde el catálogo." },
-      { status: 409 }
-    );
-  }
-
-  if (!existing) {
-    const { lleno } = await cupoDisponible(course.code, course.cupoMaximo);
-    if (lleno) {
-      return NextResponse.json({ error: "Este curso ya completó su cupo de alumnos." }, { status: 409 });
-    }
-  }
-
-  let enrollmentId = existing?.id as number | undefined;
-
-  if (!enrollmentId) {
-    const { data: created, error } = await supabase
-      .from("enrollments")
-      .insert({
-        user_id: user.id,
-        course_code: courseCode,
-        cuota_congelada: course.precio,
-        estado: "pendiente",
-        medio: "Mercado Pago",
-      })
-      .select("id")
-      .single();
-
-    if (error || !created) {
-      return NextResponse.json(
-        { error: error?.message ?? "No se pudo crear la matrícula" },
-        { status: 500 }
-      );
-    }
-    enrollmentId = created.id;
-  }
-
-  if (!enrollmentId) {
-    return NextResponse.json({ error: "No se pudo resolver la matrícula" }, { status: 500 });
-  }
+  const enrollmentId = result.id as number;
 
   if (!isMercadoPagoConfigured()) {
+    // El modo simulado (activar sin pagar) es una muleta para desarrollar
+    // en local sin credenciales reales — nunca debe dispararse en un
+    // deploy de Vercel. Hallazgo de seguridad (auditoría 2026-12-15):
+    // MERCADOPAGO_ACCESS_TOKEN solo está cargado en el entorno Production
+    // de Vercel, así que cualquier deploy de Preview (que Vercel crea
+    // automáticamente para cada rama/PR, apuntando a la misma base de
+    // producción) activaba matrículas gratis para cualquiera con el link.
+    // VERCEL_ENV solo existe en deploys de Vercel (production, preview o
+    // development vía `vercel dev`) — nunca en `next dev` local.
+    if (process.env.VERCEL_ENV) {
+      return NextResponse.json(
+        { error: "Mercado Pago no está configurado en este entorno." },
+        { status: 503 }
+      );
+    }
+
     // Activar una matrícula es una acción del "gateway de pago", no del
     // alumno — igual que hace el webhook real, se hace con el cliente de
     // service_role, nunca con la sesión del propio alumno (que solo puede

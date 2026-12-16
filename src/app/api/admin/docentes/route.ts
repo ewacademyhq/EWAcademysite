@@ -25,6 +25,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
   const email = (body?.email as string | undefined)?.trim().toLowerCase();
   const nombre = (body?.nombre as string | undefined)?.trim();
+  const confirmExisting = body?.confirmExisting === true;
 
   if (!email || !nombre) {
     return NextResponse.json({ error: "Faltan email y nombre" }, { status: 400 });
@@ -38,6 +39,26 @@ export async function POST(request: NextRequest) {
   }
 
   let authUserId = existing.users.find((u) => u.email === email)?.id;
+
+  if (authUserId && !confirmExisting) {
+    // Hallazgo de seguridad (auditoría 2026-12-15): si alguien se registró
+    // antes como alumno con el mismo email del futuro docente (a propósito
+    // o no), esto NO se convierte en silencio — el admin tiene que confirmar
+    // a mano que es la cuenta correcta antes de promoverla.
+    const { data: perfil } = await supabase
+      .from("users")
+      .select("rol, created_at")
+      .eq("id", authUserId)
+      .maybeSingle();
+    return NextResponse.json(
+      {
+        requiresConfirmation: true,
+        existingRol: perfil?.rol ?? "desconocido",
+        existingSince: perfil?.created_at ?? null,
+      },
+      { status: 409 }
+    );
+  }
 
   if (!authUserId) {
     const { data: invited, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {

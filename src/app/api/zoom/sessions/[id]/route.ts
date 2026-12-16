@@ -36,6 +36,22 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "Clase no encontrada" }, { status: 404 });
   }
 
+  // course_sessions se puede LEER sin ser el dueño (política pública), así
+  // que sin este chequeo cualquier docente podía reprogramar/borrar la
+  // reunión real de Zoom de OTRO docente antes de que la policy de escritura
+  // bloqueara el guardado en la base — para ese momento Zoom ya quedaba tocado.
+  if (user.rol === "docente") {
+    const { data: ownsCourse } = await supabase
+      .from("courses")
+      .select("code")
+      .eq("code", existing.course_code)
+      .eq("docente_id", user.id)
+      .maybeSingle();
+    if (!ownsCourse) {
+      return NextResponse.json({ error: "No autorizado" }, { status: 403 });
+    }
+  }
+
   // Una sola cuenta de Zoom para toda la academia — bloquea antes de tocar
   // Zoom o la base si el nuevo horario choca con otra clase o con el
   // patrón semanal de otro curso.
@@ -94,7 +110,7 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   const supabase = await createClient();
   const { data: existing } = await supabase
     .from("course_sessions")
-    .select("id, zoom_meeting_id")
+    .select("id, course_code, zoom_meeting_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -102,11 +118,27 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return NextResponse.json({ error: "Clase no encontrada" }, { status: 404 });
   }
 
+  // Mismo chequeo que en PATCH — ver comentario ahí.
+  if (user.rol === "docente") {
+    const { data: ownsCourse } = await supabase
+      .from("courses")
+      .select("code")
+      .eq("code", existing.course_code)
+      .eq("docente_id", user.id)
+      .maybeSingle();
+    if (!ownsCourse) {
+      return NextResponse.json({ error: "No autorizado" }, { status: 403 });
+    }
+  }
+
   if (existing.zoom_meeting_id) {
     await deleteZoomMeeting(existing.zoom_meeting_id).catch(() => {});
   }
 
-  const { error } = await supabase.from("course_sessions").delete().eq("id", id);
+  // select().single() para que un delete bloqueado por la policy de escritura
+  // (si el chequeo de arriba se saltara por algún otro camino) vuelva como
+  // error real en vez de un {ok:true} falso con la fila todavía viva.
+  const { error } = await supabase.from("course_sessions").delete().eq("id", id).select().single();
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 403 });
   }

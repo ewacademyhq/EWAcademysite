@@ -26,6 +26,20 @@ function emailShell(bodyHtml: string): string {
 </div>`;
 }
 
+// Hallazgo de seguridad (auditoría 2026-12-15): título de curso/clase y
+// nombre de alumno son datos cargados por un docente o por el propio alumno,
+// y se interpolaban tal cual en el HTML del mail — un docente podía inyectar
+// HTML (un link de phishing disfrazado, por ejemplo) en un mail que les
+// llega a todos sus alumnos matriculados.
+function escapeHtml(texto: string): string {
+  return texto
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function emailTitulo(texto: string): string {
   return `<h1 style="font-size: 22px; margin: 0 0 16px; line-height: 1.3;">${texto}</h1>`;
 }
@@ -61,8 +75,8 @@ export async function sendMatriculaConfirmada({
     to,
     subject: `Tu matrícula en ${curso} ya está activa`,
     html: emailShell(
-      emailTitulo(`¡Tu matrícula está activa, ${nombre}!`) +
-        emailParrafo(`Tu pago fue aprobado y tu matrícula en <strong>${curso}</strong> ya está activa.`) +
+      emailTitulo(`¡Tu matrícula está activa, ${escapeHtml(nombre)}!`) +
+        emailParrafo(`Tu pago fue aprobado y tu matrícula en <strong>${escapeHtml(curso)}</strong> ya está activa.`) +
         emailBoton("Ir a mi panel", panelUrl)
     ),
   });
@@ -88,7 +102,7 @@ export async function sendVerificacionEmail({
     to,
     subject: "Confirmá tu email en EW Academy",
     html: emailShell(
-      emailTitulo(`Confirmá tu email, ${nombre}`) +
+      emailTitulo(`Confirmá tu email, ${escapeHtml(nombre)}`) +
         emailParrafo(
           "Hacé clic en el botón para confirmar que esta es tu casilla de verdad. Si no lo confirmás, vas a seguir teniendo acceso normal a tu cuenta — pero si escribiste mal tu email al registrarte, esta es la forma de que lo detectemos."
         ) +
@@ -117,7 +131,7 @@ export async function sendReenvioInvitacionDocente({
     to,
     subject: "Tu invitación a EW Academy (reenviada)",
     html: emailShell(
-      emailTitulo(`Te reenviamos tu invitación, ${nombre}`) +
+      emailTitulo(`Te reenviamos tu invitación, ${escapeHtml(nombre)}`) +
         emailParrafo("Tu link anterior venció o ya se usó. Hacé clic en el botón de abajo para crear tu contraseña y activar tu cuenta de docente.") +
         emailBoton("Aceptar invitación", actionLink) +
         emailNotaLink("Si el botón no funciona, copiá y pegá este link en tu navegador:", actionLink)
@@ -144,7 +158,7 @@ export async function sendRestablecerContrasena({
     to,
     subject: "Restablecé tu contraseña en EW Academy",
     html: emailShell(
-      emailTitulo(`Restablecé tu contraseña, ${nombre}`) +
+      emailTitulo(`Restablecé tu contraseña, ${escapeHtml(nombre)}`) +
         emailParrafo(
           "Un administrador de EW Academy inició un restablecimiento de contraseña para tu cuenta. Hacé clic en el botón para elegir una nueva — si no lo pediste vos, podés ignorar este mail."
         ) +
@@ -181,8 +195,10 @@ export async function sendClaseReprogramada({
         to: alumno.email,
         subject: `Cambio de fecha: ${titulo}`,
         html: emailShell(
-          emailTitulo(`Cambio de fecha: ${titulo}`) +
-            emailParrafo(`Hola ${alumno.nombre}, la clase <strong>${titulo}</strong> de ${curso} se reprogramó para el ${fechaLabel}.`)
+          emailTitulo(`Cambio de fecha: ${escapeHtml(titulo)}`) +
+            emailParrafo(
+              `Hola ${escapeHtml(alumno.nombre)}, la clase <strong>${escapeHtml(titulo)}</strong> de ${escapeHtml(curso)} se reprogramó para el ${fechaLabel}.`
+            )
         ),
       })
     )

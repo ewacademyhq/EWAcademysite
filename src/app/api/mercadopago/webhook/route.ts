@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPayment } from "@/lib/mercadopago";
-import { todayISO } from "@/lib/date";
 
 async function handlePaymentId(paymentId: string | null) {
   if (!paymentId) return NextResponse.json({ ok: true });
@@ -16,44 +15,30 @@ async function handlePaymentId(paymentId: string | null) {
     const supabase = createAdminClient();
 
     // Mercado Pago manda esta notificación más de una vez para el mismo pago
-    // (reintentos, o un aviso por creación y otro por actualización) — sin
-    // este chequeo, cada aviso repetido volvía a sumar `vendidos` y a
-    // insertar un pago duplicado. Como el modelo es pago único, una sola
-    // acreditación "acreditado" por matrícula alcanza para frenar el resto.
-    const { data: yaAcreditado } = await supabase
-      .from("payments")
-      .select("id")
-      .eq("enrollment_id", enrollmentId)
-      .eq("estado", "acreditado")
-      .maybeSingle();
-
-    if (yaAcreditado) {
-      return NextResponse.json({ ok: true });
-    }
-
-    const { data: enrollment } = await supabase
-      .from("enrollments")
-      .select("course_code")
-      .eq("id", enrollmentId)
-      .maybeSingle();
-
-    await supabase
-      .from("enrollments")
-      .update({ estado: "activa", ultimo_pago_at: todayISO() })
-      .eq("id", enrollmentId);
-
-    if (enrollment) {
-      await supabase.rpc("increment_course_vendidos", { p_code: enrollment.course_code });
-    }
-
-    await supabase.from("payments").insert({
-      enrollment_id: enrollmentId,
-      periodo: todayISO(),
-      monto: payment.transaction_amount,
-      medio: "Mercado Pago",
-      estado: "acreditado",
-      acreditado_at: new Date().toISOString(),
+    // (reintentos, o un aviso por creación y otro por actualización). Todo
+    // el tramo crítico (chequear si ya está acreditado, reactivar la
+    // matrícula, sumar `vendidos`, registrar el pago) vive en una sola
+    // función con un advisory lock por matrícula — hallazgo de seguridad
+    // (auditoría 2026-12-15): hacer esos pasos por separado desde acá dejaba
+    // una ventana para que dos avisos casi simultáneos del mismo pago
+    // duplicaran el pago y el conteo de `vendidos`.
+    const { data: result, error: rpcError } = await supabase.rpc("registrar_pago_mercadopago", {
+      p_enrollment_id: enrollmentId,
+      p_monto: payment.transaction_amount,
     });
+
+    if (rpcError) {
+      // enforce_estado_transition rechazó la transición (p.ej. un pago
+      // repetido sobre una matrícula que ya quedó "finalizada" — el trigger
+      // no permite finalizada→activa). No hay que registrar el pago como
+      // "acreditado" ni sumar vendidos si la matrícula en sí no se reactivó:
+      // dejaría una venta acreditada sin que el estado real cambie.
+      console.error(
+        `Webhook MP: no se pudo reactivar enrollment ${enrollmentId} tras pago aprobado — ${rpcError.message}`
+      );
+    } else if (!result.enrollmentFound) {
+      console.error(`Webhook MP: enrollment ${enrollmentId} no existe`);
+    }
 
     return NextResponse.json({ ok: true });
   } catch (err) {

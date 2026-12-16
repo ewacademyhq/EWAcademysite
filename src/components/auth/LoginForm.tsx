@@ -50,9 +50,14 @@ export function LoginForm() {
       .eq("id", data.user.id)
       .maybeSingle();
 
+    // "next" es un parámetro de la URL — hallazgo de seguridad (auditoría
+    // 2026-12-15): sin validar, un link de phishing con ?next=https://... (o
+    // //evil.com) usaba el dominio real de EW Academy para, después de
+    // loguear a la víctima, mandarla a cualquier otro sitio.
     const next = searchParams.get("next");
+    const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
     const rol = profile?.rol as Rol | undefined;
-    const destino = next || (rol ? ROLE_HOME[rol] : "/");
+    const destino = safeNext || (rol ? ROLE_HOME[rol] : "/");
 
     router.replace(destino);
     router.refresh();

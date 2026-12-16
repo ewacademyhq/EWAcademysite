@@ -186,41 +186,28 @@ export function CheckoutClient({
       return;
     }
 
-    const { data: existing } = await supabase
-      .from("enrollments")
-      .select("id, estado")
-      .eq("user_id", userId)
-      .eq("course_code", course.code)
-      .maybeSingle();
+    // La validación de negocio (curso publicado/vigente, cupo, inscripciones
+    // habilitadas) vive en esta función de la base, no acá — hallazgo de
+    // seguridad (auditoría 2026-12-15): este flujo insertaba la matrícula
+    // directo desde el navegador, sin ningún chequeo de negocio.
+    const { data: result, error: rpcError } = await supabase.rpc("crear_matricula_pendiente", {
+      p_course_code: course.code,
+      p_medio: "Transferencia",
+    });
 
-    if (existing?.estado === "activa") {
+    if (rpcError) {
+      setPaying(false);
+      setPayError(rpcError.message);
+      return;
+    }
+
+    if (result.yaActiva) {
       setPaying(false);
       setPayError("Ya tenés una matrícula activa en este curso.");
       return;
     }
 
-    let enrollmentId = existing?.id as number | undefined;
-
-    if (!enrollmentId) {
-      const { data: created, error: enrollError } = await supabase
-        .from("enrollments")
-        .insert({
-          user_id: userId,
-          course_code: course.code,
-          cuota_congelada: course.precio,
-          estado: "pendiente",
-          medio: "Transferencia",
-        })
-        .select("id")
-        .single();
-
-      if (enrollError || !created) {
-        setPaying(false);
-        setPayError(`No se pudo registrar la matrícula: ${enrollError?.message ?? "error desconocido"}`);
-        return;
-      }
-      enrollmentId = created.id;
-    }
+    const enrollmentId = result.id as number;
 
     const { error: receiptError } = await supabase.from("receipts").insert({
       enrollment_id: enrollmentId,

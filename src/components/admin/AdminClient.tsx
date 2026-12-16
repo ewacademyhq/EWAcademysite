@@ -839,13 +839,25 @@ export function AdminClient({
     flash(`Cuota de ${e.nombre} actualizada a ${formatARS(course.precio)}`);
   }
 
-  async function createDocente(email: string, nombre: string): Promise<boolean> {
+  async function createDocente(email: string, nombre: string, confirmExisting = false): Promise<boolean> {
     const res = await fetch("/api/admin/docentes", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, nombre }),
+      body: JSON.stringify({ email, nombre, confirmExisting }),
     });
     const json = await res.json().catch(() => ({}));
+
+    if (res.status === 409 && json.requiresConfirmation) {
+      const desde = json.existingSince ? isoToDMY(json.existingSince) : "fecha desconocida";
+      const confirmar = window.confirm(
+        `Ya existe una cuenta con ${email} (rol actual: ${json.existingRol}, creada el ${desde}).\n\n` +
+          `Si no diste de alta a esta persona vos mismo, puede ser una cuenta que alguien creó antes para quedarse con el rol de docente.\n\n` +
+          `¿Confirmás que esta cuenta es de la persona que querés convertir en docente?`
+      );
+      if (!confirmar) return false;
+      return createDocente(email, nombre, true);
+    }
+
     if (!res.ok) {
       flash(`No se pudo dar de alta: ${json.error ?? "error desconocido"}`);
       return false;
@@ -854,7 +866,11 @@ export function AdminClient({
       ds.concat({ id: json.id, nombre, email, activo: true, cursos: [], ultimaFactura: null, emailVerificado: false })
     );
     setDocentesOptions((ds) => ds.concat({ id: json.id, nombre }));
-    flash(`${nombre} dado de alta — le llega una invitación por correo.`);
+    flash(
+      confirmExisting
+        ? `${nombre} convertido a docente.`
+        : `${nombre} dado de alta — le llega una invitación por correo.`
+    );
     return true;
   }
 
