@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { isCourseStale, cohorteYaEmpezo } from "@/lib/business";
-import { cupoDisponible } from "@/lib/data/cupo";
+import { cupoDisponibleBatch } from "@/lib/data/cupo";
 import { dmyToISO, isoToDMY } from "@/lib/date";
 import type { Course, CourseSession, EstadoCurso, PagoTipo, Modalidad, Vertical } from "@/lib/types";
 
@@ -129,26 +129,40 @@ export async function getCourseCatalogo(): Promise<CatalogoCourse[]> {
     grupos.set(raiz, [...(grupos.get(raiz) ?? []), c]);
   }
 
+  const vigentesPorGrupo = new Map<string, Course[]>();
+  for (const [raiz, miembros] of grupos) {
+    if (miembros[0].modalidad === "continuo") continue;
+    const vigentes = miembros
+      .filter((m) => !cohorteYaEmpezo(m))
+      .sort((a, b) => (dmyToISO(a.fecha) ?? "").localeCompare(dmyToISO(b.fecha) ?? ""));
+    if (vigentes.length > 0) vigentesPorGrupo.set(raiz, vigentes);
+  }
+
+  // Una sola consulta de cupo para todas las fechas vigentes de todos los
+  // grupos, en vez de una por fecha — con varias cohortes abiertas a la vez
+  // esto evita abrir muchas conexiones en paralelo a Supabase por cada carga
+  // de la home (causa de caídas intermitentes bajo uso concurrente).
+  const cupos = await cupoDisponibleBatch(
+    [...vigentesPorGrupo.values()].flat().map((m) => ({ code: m.code, cupoMaximo: m.cupoMaximo }))
+  );
+
   const resultado: CatalogoCourse[] = [];
-  for (const miembros of grupos.values()) {
+  for (const [raiz, miembros] of grupos) {
     if (miembros[0].modalidad === "continuo") {
       resultado.push({ ...miembros[0], fechas: [] });
       continue;
     }
 
-    const vigentes = miembros
-      .filter((m) => !cohorteYaEmpezo(m))
-      .sort((a, b) => (dmyToISO(a.fecha) ?? "").localeCompare(dmyToISO(b.fecha) ?? ""));
-    if (vigentes.length === 0) continue;
+    const vigentes = vigentesPorGrupo.get(raiz);
+    if (!vigentes) continue;
 
-    const cupos = await Promise.all(vigentes.map((m) => cupoDisponible(m.code, m.cupoMaximo)));
     resultado.push({
       ...vigentes[0],
-      fechas: vigentes.map((m, i) => ({
+      fechas: vigentes.map((m) => ({
         code: m.code,
         fecha: m.fecha,
         fechaFin: m.fechaFin ? isoToDMY(m.fechaFin) : null,
-        cupoLleno: cupos[i].lleno,
+        cupoLleno: cupos[m.code]?.lleno ?? false,
       })),
     });
   }
