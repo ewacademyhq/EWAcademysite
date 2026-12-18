@@ -40,10 +40,14 @@ export default async function CheckoutPage({
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  const [course, user, enrollmentEnabled] = await Promise.all([
+  // getCourseModules no depende de que el curso exista o esté validado, solo
+  // del código — va directo en el Promise.all en vez de esperar a tener
+  // `course` resuelto, para no agregar un round-trip secuencial de más.
+  const [course, user, enrollmentEnabled, modules] = await Promise.all([
     getCourseByCode(code),
     getCurrentUser(),
     getEnrollmentEnabled(),
+    getCourseModules(code.toUpperCase()),
   ]);
 
   if (!course) notFound();
@@ -61,8 +65,6 @@ export default async function CheckoutPage({
   // Fase 7: esta es la "ficha de curso" real que alimenta el embudo de venta
   // y "cursos más consultados" de KPIs — no bloquea el render si falla.
   void registerCourseView(course.code);
-
-  const modules = await getCourseModules(course.code);
 
   return (
     <>

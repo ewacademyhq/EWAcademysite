@@ -41,17 +41,22 @@ export default async function AdminTabPage({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const [courses, enrollments, queue, docentes, docentesConCursos, alumnos, alumnosAdmin, verticales, enrollmentEnabled] =
+  // Los datasets de abajo los usa el header (siempre visible, puede abrir el
+  // editor de cursos o de verticales desde cualquier tab) o varios tabs a la
+  // vez, así que se piden siempre. `queue`, `docentesConCursos` y
+  // `alumnosAdmin` en cambio los usa un solo tab cada uno — pedirlos en los
+  // otros 8 sería trabajo tirado (ver EWA: auditoría de performance).
+  const [courses, enrollments, docentes, alumnos, verticales, enrollmentEnabled, queue, docentesConCursos, alumnosAdmin] =
     await Promise.all([
       getAdminCourses(),
       getAllEnrollments(),
-      getReceiptQueue(),
       getDocentes(),
-      getDocentesConCursos(),
       getAlumnos(),
-      getAdminAlumnos(),
       getVerticales(),
       getEnrollmentEnabled(),
+      tab === "pagos" ? getReceiptQueue() : Promise.resolve([]),
+      tab === "docentes" ? getDocentesConCursos() : Promise.resolve([]),
+      tab === "usuarios" ? getAdminAlumnos() : Promise.resolve([]),
     ]);
 
   return (

@@ -30,7 +30,7 @@ export default async function CursoPage({
 
   const [course, enrollment] = await Promise.all([
     getCourseByCode(upperCode),
-    getMyEnrollment(upperCode, user.nombre),
+    getMyEnrollment(user.id, upperCode, user.nombre),
   ]);
 
   if (!course || !enrollment) notFound();

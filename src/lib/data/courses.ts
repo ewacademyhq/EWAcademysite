@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { isCourseStale, cohorteYaEmpezo } from "@/lib/business";
 import { cupoDisponibleBatch } from "@/lib/data/cupo";
@@ -170,7 +171,10 @@ export async function getCourseCatalogo(): Promise<CatalogoCourse[]> {
   return resultado;
 }
 
-export async function getCourseByCode(code: string): Promise<Course | null> {
+// cache() deduplica dentro del mismo request — generateMetadata y la página
+// piden el mismo curso por separado en /curso/[code] y /checkout/[code], y
+// sin esto cada carga le pega dos veces a Supabase por lo mismo.
+export const getCourseByCode = cache(async (code: string): Promise<Course | null> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("courses")
@@ -180,6 +184,24 @@ export async function getCourseByCode(code: string): Promise<Course | null> {
 
   if (error) throw error;
   return data ? mapRow(data as CourseRow) : null;
+});
+
+/**
+ * Igual que `getCourseByCode`, pero para varios códigos en una sola consulta
+ * — usar siempre que se necesiten varios cursos puntuales a la vez (ej. los
+ * cursos propios de un alumno en `/panel`), en vez de pedirlos uno por uno
+ * en paralelo.
+ */
+export async function getCoursesByCodes(codes: string[]): Promise<Course[]> {
+  if (codes.length === 0) return [];
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("courses")
+    .select(COURSE_COLUMNS)
+    .in("code", codes.map((c) => c.toUpperCase()));
+
+  if (error) throw error;
+  return (data as CourseRow[]).map(mapRow);
 }
 
 /**
@@ -235,4 +257,31 @@ export async function getUpcomingSession(courseCode: string): Promise<CourseSess
 
   if (error) throw error;
   return data ? mapSessionRow(data as CourseSessionRow) : null;
+}
+
+/**
+ * Igual que `getUpcomingSession`, pero para varios cursos en una sola
+ * consulta — usar siempre que se necesite la próxima sesión de varios
+ * cursos a la vez (ej. `/panel`), en vez de pedirla una por una en paralelo.
+ */
+export async function getUpcomingSessionsByCodes(
+  courseCodes: string[]
+): Promise<Record<string, CourseSession | null>> {
+  const resultado: Record<string, CourseSession | null> = {};
+  for (const code of courseCodes) resultado[code] = null;
+  if (courseCodes.length === 0) return resultado;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("course_sessions")
+    .select("id, course_code, titulo, fecha, meet_url")
+    .in("course_code", courseCodes)
+    .gte("fecha", new Date().toISOString())
+    .order("fecha", { ascending: true });
+
+  if (error) throw error;
+  for (const row of (data as CourseSessionRow[]) ?? []) {
+    if (!resultado[row.course_code]) resultado[row.course_code] = mapSessionRow(row);
+  }
+  return resultado;
 }

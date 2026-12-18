@@ -35,18 +35,21 @@ function mapRow(row: EnrollmentRow, nombre: string): Enrollment {
 const ENROLLMENT_COLUMNS =
   "id, user_id, course_code, cuota_congelada, congelada_desde, estado, ultimo_pago_at, medio, progreso, baja_solicitada_at";
 
-/** Todas las matrículas del usuario logueado (RLS ya las limita a las suyas). */
-export async function getMyEnrollments(nombre: string): Promise<Enrollment[]> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return [];
+// Reciben `userId` en vez de llamarlo con auth.getUser() — quien llama a
+// estas dos funciones ya pasó por getCurrentUser() antes en el mismo
+// request, así que pedirlo de nuevo acá era una llamada redundante a
+// Supabase. El filtro por user_id igual hace falta a pesar de RLS: un
+// docente también puede ver matrículas de los cursos que dicta (política
+// "Un docente ve las matrículas de sus cursos"), así que sin este filtro acá
+// se devolverían de más si quien llama fuera, además, docente de ese curso.
 
+/** Todas las matrículas del usuario logueado. */
+export async function getMyEnrollments(userId: string, nombre: string): Promise<Enrollment[]> {
+  const supabase = await createClient();
   const { data, error } = await supabase
     .from("enrollments")
     .select(ENROLLMENT_COLUMNS)
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .order("id");
 
   if (error) throw error;
@@ -55,19 +58,15 @@ export async function getMyEnrollments(nombre: string): Promise<Enrollment[]> {
 
 /** Una matrícula puntual del usuario logueado, o null si no está matriculado en ese curso. */
 export async function getMyEnrollment(
+  userId: string,
   courseCode: string,
   nombre: string
 ): Promise<Enrollment | null> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return null;
-
   const { data, error } = await supabase
     .from("enrollments")
     .select(ENROLLMENT_COLUMNS)
-    .eq("user_id", user.id)
+    .eq("user_id", userId)
     .eq("course_code", courseCode)
     .maybeSingle();
 
