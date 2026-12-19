@@ -211,11 +211,20 @@ export function CourseEditorDrawer({
   const [nuevaVerticalPrefijo, setNuevaVerticalPrefijo] = useState("");
   const [guardandoVertical, setGuardandoVertical] = useState(false);
   const [creandoCarpeta, setCreandoCarpeta] = useState(false);
+  // Si el admin ya escribió una fecha de fin a mano en esta edición, se
+  // respeta tal cual. Si no, cualquier cambio en inicio/día/duración debe
+  // volver a calcularla — si no, queda pisada con el fin viejo (EWA: lo vimos
+  // pasar en CIBER-103 y otros cursos, fin quedó antes que el nuevo inicio).
+  const fechaFinTocada = useRef(false);
 
   if (!mode) return null;
 
   function patch<K extends keyof CourseDraft>(key: K, value: CourseDraft[K]) {
     setDraft((d) => ({ ...d, [key]: value }));
+  }
+
+  function patchRecalculandoFin<K extends keyof CourseDraft>(key: K, value: CourseDraft[K]) {
+    setDraft((d) => ({ ...d, [key]: value, fechaFin: fechaFinTocada.current ? d.fechaFin : "" }));
   }
 
   async function subirImagen(file: File) {
@@ -735,7 +744,9 @@ export function CourseEditorDrawer({
                   type="date"
                   className={`${inputClass} mt-2`}
                   value={dmyToISO(draft.fecha) ?? ""}
-                  onChange={(e) => patch("fecha", e.target.value ? isoToDMY(e.target.value) : "A definir")}
+                  onChange={(e) =>
+                    patchRecalculandoFin("fecha", e.target.value ? isoToDMY(e.target.value) : "A definir")
+                  }
                 />
                 <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">
                   Opcional. Si no se completa, el curso se muestra como &quot;A definir&quot;.
@@ -746,7 +757,7 @@ export function CourseEditorDrawer({
                 <input
                   className={`${inputClass} mt-2`}
                   value={draft.clasesTotales}
-                  onChange={(e) => patch("clasesTotales", e.target.value.replace(/[^0-9]/g, ""))}
+                  onChange={(e) => patchRecalculandoFin("clasesTotales", e.target.value.replace(/[^0-9]/g, ""))}
                 />
                 <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">
                   Siempre 1 clase por semana. También es el denominador fijo del pago al docente — no lo cambies una
@@ -760,7 +771,10 @@ export function CourseEditorDrawer({
                   className={`${inputClass} mt-2`}
                   min={minFechaFin}
                   value={draft.fechaFin || fechaFinSugerida || ""}
-                  onChange={(e) => patch("fechaFin", e.target.value)}
+                  onChange={(e) => {
+                    fechaFinTocada.current = true;
+                    patch("fechaFin", e.target.value);
+                  }}
                 />
                 <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">
                   {fechaFinSugerida && !draft.fechaFin
@@ -804,7 +818,7 @@ export function CourseEditorDrawer({
                         <button
                           type="button"
                           key={d.value}
-                          onClick={() => patch("diasSemana", activo ? [] : [d.value])}
+                          onClick={() => patchRecalculandoFin("diasSemana", activo ? [] : [d.value])}
                           className={`h-9 w-12 border text-[12px] font-medium transition-colors ${
                             activo
                               ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
@@ -829,7 +843,7 @@ export function CourseEditorDrawer({
                 fechaFin={draft.fechaFin || fechaFinSugerida}
                 clasesTotales={clasesTotales || null}
                 excludeCode={draft.origCode ?? undefined}
-                onElegirFecha={(fecha) => patch("fecha", isoToDMY(fecha))}
+                onElegirFecha={(fecha) => patchRecalculandoFin("fecha", isoToDMY(fecha))}
               />
             </div>
           )}

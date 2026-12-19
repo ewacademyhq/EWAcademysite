@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Course, PagoTipo } from "@/lib/types";
 import { formatARS } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
@@ -89,6 +89,10 @@ function PropuestaPendiente({
   const [rechazando, setRechazando] = useState(false);
   const [motivo, setMotivo] = useState("");
   const [trabajando, setTrabajando] = useState(false);
+  // Si el admin ya escribió una fecha de fin a mano, se respeta tal cual. Si
+  // no, cambiar inicio o día vuelve a calcularla (ver CourseEditorDrawer,
+  // mismo bug: fin quedaba pisado con el valor viejo).
+  const fechaFinTocada = useRef(false);
 
   // Siempre 1 clase por semana — se sugiere sola a partir de inicio + día +
   // clases totales (ya fijadas por el docente al proponer). Si el admin la
@@ -187,7 +191,15 @@ function PropuestaPendiente({
                 </div>
                 <div>
                   <label className={labelClass}>Fecha de inicio</label>
-                  <input type="date" className={`${inputClass} mt-1.5`} value={fechaInicio} onChange={(e) => setFechaInicio(e.target.value)} />
+                  <input
+                    type="date"
+                    className={`${inputClass} mt-1.5`}
+                    value={fechaInicio}
+                    onChange={(e) => {
+                      setFechaInicio(e.target.value);
+                      if (!fechaFinTocada.current) setFechaFin("");
+                    }}
+                  />
                 </div>
                 <div>
                   <label className={labelClass}>Fin de cohorte</label>
@@ -196,7 +208,10 @@ function PropuestaPendiente({
                     min={todayISO()}
                     className={`${inputClass} mt-1.5`}
                     value={fechaFin || fechaFinSugerida || ""}
-                    onChange={(e) => setFechaFin(e.target.value)}
+                    onChange={(e) => {
+                      fechaFinTocada.current = true;
+                      setFechaFin(e.target.value);
+                    }}
                   />
                   {fechaFinSugerida && !fechaFin && (
                     <p className="mt-1.5 text-[11.5px] text-[var(--faint)]">
@@ -225,7 +240,10 @@ function PropuestaPendiente({
                         <button
                           type="button"
                           key={d.value}
-                          onClick={() => setDiasSemana(activo ? [] : [d.value])}
+                          onClick={() => {
+                            setDiasSemana(activo ? [] : [d.value]);
+                            if (!fechaFinTocada.current) setFechaFin("");
+                          }}
                           className={`h-9 w-12 border text-[12px] font-medium transition-colors ${
                             activo
                               ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
