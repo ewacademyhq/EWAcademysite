@@ -47,7 +47,9 @@ export function finEfectivoCohorte(
   if (!fechaInicio || !clasesTotales || clasesTotales <= 0 || !diasSemana || diasSemana.length === 0) return null;
   const semanas = Math.ceil(clasesTotales / diasSemana.length);
   const fin = new Date(`${fechaInicio}T00:00:00`);
-  fin.setDate(fin.getDate() + semanas * 7);
+  // La semana 1 es la semana de `fechaInicio`, así que la última clase cae
+  // `semanas - 1` semanas después (no `semanas`, que sería una semana de más).
+  fin.setDate(fin.getDate() + (semanas - 1) * 7);
   return fin.toISOString().slice(0, 10);
 }
 

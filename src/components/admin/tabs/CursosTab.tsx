@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Course, Enrollment } from "@/lib/types";
 import { formatARS } from "@/lib/format";
-import { dmyToISO } from "@/lib/date";
+import { dmyToISO, isoToDMY } from "@/lib/date";
 
 const DIAS_AVISO_MINIMO = 14;
 
@@ -55,10 +55,12 @@ export function CursosTab({
       </p>
       <div className="overflow-x-auto border border-[var(--line)] bg-[var(--surface)]">
         <div className="min-w-[900px]">
-          <div className="grid grid-cols-[2.1fr_.8fr_.9fr_.6fr_.8fr_auto] gap-4 border-b border-[var(--line)] px-6 py-3 text-[11px] font-medium uppercase tracking-[.08em] text-[var(--faint)]">
+          <div className="grid grid-cols-[2.1fr_.8fr_.9fr_.7fr_.7fr_.6fr_.8fr_auto] gap-4 border-b border-[var(--line)] px-6 py-3 text-[11px] font-medium uppercase tracking-[.08em] text-[var(--faint)]">
             <span>Curso</span>
             <span>Modalidad</span>
             <span>Docente</span>
+            <span>Inicio</span>
+            <span>Fin</span>
             <span>Alumnos</span>
             <span>Precio</span>
             <span className="justify-self-end">Acciones</span>
@@ -80,7 +82,7 @@ export function CursosTab({
                 key={c.code}
                 className={`${i !== courses.length - 1 ? "border-b border-[var(--line)]" : ""}`}
               >
-                <div className="grid grid-cols-[2.1fr_.8fr_.9fr_.6fr_.8fr_auto] items-center gap-4 px-6 py-3.5 text-[13px]">
+                <div className="grid grid-cols-[2.1fr_.8fr_.9fr_.7fr_.7fr_.6fr_.8fr_auto] items-center gap-4 px-6 py-3.5 text-[13px]">
                   <div>
                     <div>{c.titulo}</div>
                     <div className="mt-0.5 text-[12px] text-[var(--faint)]">
@@ -91,6 +93,12 @@ export function CursosTab({
                     {c.modalidad === "cohorte" ? "Cohorte" : "Autogest."}
                   </span>
                   <span className="text-[var(--dim)]">{c.docente}</span>
+                  <span className="text-[var(--dim)]">
+                    {c.modalidad === "cohorte" ? c.fecha : "—"}
+                  </span>
+                  <span className="text-[var(--dim)]">
+                    {c.modalidad === "cohorte" && c.fechaFin ? isoToDMY(c.fechaFin) : "—"}
+                  </span>
                   <div>
                     <span>{c.cupoMaximo ? `${inscriptos} / ${c.cupoMaximo}` : inscriptos}</span>
                     {bajoMinimo && (
