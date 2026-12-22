@@ -455,23 +455,19 @@ export function CheckoutClient({
 
           <button
             type="button"
-            onClick={() => setPay("manual")}
-            disabled={confirmed}
-            className={`flex items-start gap-4 border-l-[3px] px-5 py-5 text-left transition-colors disabled:cursor-not-allowed ${
-              pay === "manual"
-                ? "border-l-[var(--accent)] bg-[var(--accent-soft)]"
-                : "border-l-transparent bg-[var(--surface)] hover:bg-[var(--surface2)]"
-            }`}
+            disabled
+            className="flex cursor-not-allowed items-start gap-4 border-l-[3px] border-l-transparent bg-[var(--surface)] px-5 py-5 text-left opacity-60"
           >
-            <RadioSquare active={pay === "manual"} />
+            <RadioSquare active={false} />
             <span className="flex-1">
-              <span className="text-[15px] font-medium">
-                Transferencia con comprobante
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-[15px] font-medium">Transferencia con comprobante</span>
+                <span className="bg-[var(--surface2)] px-2 py-0.5 text-[10.5px] font-medium uppercase tracking-[.1em] text-[var(--faint)]">
+                  Próximamente
+                </span>
               </span>
               <span className="mt-1 block text-[13.5px] leading-[1.5] text-[var(--dim)]">
-                Subís el comprobante y un administrador lo aprueba. Tu
-                matrícula queda <em className="not-italic text-[var(--text)]">pendiente de aprobación</em>{" "}
-                hasta entonces.
+                Por ahora, el pago se hace únicamente con Mercado Pago.
               </span>
             </span>
           </button>
